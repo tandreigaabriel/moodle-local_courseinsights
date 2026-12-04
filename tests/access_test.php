@@ -168,7 +168,16 @@ final class access_test extends \advanced_testcase {
         $this->setAdminUser();
         $rows = report_service::get_course_overview([], 0, 0);
         $this->assertArrayHasKey($b->id, $rows);
-        $this->assertTrue(report_service::build_course_cards([$rows[$b->id]], 'all')[0]['ishidden']);
+        $rows[$b->id]->submittedassignments = 3;
+        $rows[$b->id]->assignments = 7;
+        $card = report_service::build_course_cards([$rows[$b->id]], 'all')[0];
+        $this->assertTrue($card['ishidden']);
+        $this->assertNotEmpty($card['healthlabel']);
+        $this->assertNotEmpty($card['healtharia']);
+        $this->assertNotEmpty($card['teacherline']);
+        $this->assertCount(4, $card['meta_primary']);
+        $this->assertSame('3', $card['meta_primary'][3]['value']);
+        $this->assertCount(4, $card['meta_more']);
         $this->assertSame(count($rows), report_service::get_course_count([]));
         $this->assertSame(1, count(report_service::get_course_overview([], 0, 1)));
         $this->assertSame(2, report_service::get_last_total_count());

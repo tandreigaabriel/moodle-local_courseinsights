@@ -45,7 +45,7 @@ Feature: Course Insights dashboard access and content
   Scenario: Period completions and inactive column are visible
     Given I log in as "admin"
     When I visit "/local/courseinsights/index.php"
-    Then I should see "Completed in period"
+    Then I should see "Completed" in the ".ci-course-card" "css_element"
     When I follow "Detailed Report"
     Then I should see "Inactive"
 
@@ -62,3 +62,12 @@ Feature: Course Insights dashboard access and content
     Then ".ci-kpi" "css_element" should exist
     And I should see "Courses" in the ".ci-kpi-grid" "css_element"
     And I should see "Students" in the ".ci-kpi-grid" "css_element"
+
+  Scenario: Course card shows health label and four key metrics
+    Given I log in as "admin"
+    When I visit "/local/courseinsights/index.php"
+    Then I should see "Enrolled" in the ".ci-course-card:first-child" "css_element"
+    And I should see "Active enrolments" in the ".ci-course-card:first-child" "css_element"
+    And I should see "Completed" in the ".ci-course-card:first-child" "css_element"
+    And I should see "Submissions" in the ".ci-course-card:first-child" "css_element"
+    And I should see "·" in the ".ci-course-card:first-child .ci-health-badge" "css_element"

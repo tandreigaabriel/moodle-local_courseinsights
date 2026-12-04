@@ -134,11 +134,11 @@
                 <div class="ci-course-card__header">
                     <div class="ci-course-card__header-text">
                         <h4 class="ci-course-card__title">{{coursename}}</h4>
-                        {{#haslastactivity}}<p class="ci-course-card__subtitle">{{lastactivitysubtitle}}</p>{{/haslastactivity}}
+                        <p class="ci-course-card__subtitle">{{#haslastactivity}}{{lastactivitysubtitle}} · {{/haslastactivity}}{{teacherline}}</p>
                     </div>
                     <div class="ci-course-card__badges">
                         {{#ishidden}}<span class="ci-badge">{{#str}} badge_hidden, local_courseinsights {{/str}}</span>{{/ishidden}}
-                        <span class="ci-health-badge {{healthgradeclass}}" title="{{healthscoretooltip}}">{{healthgrade}}</span>
+                        <span class="ci-health-badge {{healthgradeclass}}" title="{{healthscoretooltip}}" aria-label="{{healtharia}}">{{healthgrade}} · {{healthlabel}}</span>
                         <span class="ci-badge {{#isactive}}ci-badge--active{{/isactive}}{{^isactive}}ci-badge--inactive{{/isactive}}">{{statuslabel}}</span>
                     </div>
                 </div>
@@ -152,13 +152,20 @@
                     </div>
                 </div>
                 <div class="ci-course-meta">
-                    {{#meta}}
+                    {{#meta_primary}}
                     <div class="ci-meta-item">
                         <span class="ci-meta-label">{{label}}</span>
-                        <span class="ci-meta-value">{{value}}</span>
+                        <span class="ci-meta-hint">{{hint}}</span><span class="ci-meta-value">{{value}}</span>
                     </div>
-                    {{/meta}}
+                    {{/meta_primary}}
                 </div>
+                <details class="ci-course-card__more">
+                    <summary>{{#str}} card_more, local_courseinsights {{/str}}</summary>
+                    <div class="ci-course-meta">
+                        {{#meta_more}}<div class="ci-meta-item"><span class="ci-meta-label">{{label}}</span>
+                        <span class="ci-meta-value">{{value}}</span></div>{{/meta_more}}
+                    </div>
+                </details>
             </div>
             <a href="{{{detailurl}}}" class="ci-course-card__footer">{{detailedreportlabel}}</a>
         </div>

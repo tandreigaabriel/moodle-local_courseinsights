@@ -947,215 +947,36 @@
 
 /* ─── Course insight cards ───────────────────────────────────────────── */
 
-.ci-cards-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.875rem;
-}
-
-.ci-cards-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 1.25rem;
-}
-
-.ci-course-card {
-    background: var(--ci-surface);
-    border: 1px solid var(--ci-surface-high);
-    border-radius: var(--ci-radius);
-    box-shadow: var(--ci-shadow);
-    overflow: hidden;
-    transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.ci-course-card:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
-    transform: translateY(-1px);
-}
-
-.ci-course-card__inner {
-    padding: 1.25rem;
-}
-
-/* Card header row */
-.ci-course-card__header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-}
-
-.ci-course-card__header-text {
-    flex: 1;
-    min-width: 0;
-}
-
-.ci-course-card__title {
-    font-family: var(--ci-font-head);
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--ci-on-surface);
-    margin: 0 0 0.125rem 0;
-    line-height: 1.3;
-}
-
-.ci-course-card__subtitle {
-    font-family: var(--ci-font-body);
-    font-size: 0.75rem;
-    color: var(--ci-on-muted);
-    margin: 0;
-}
-
-.ci-course-card__footer {
-    display: block;
-    width: 100%;
-    padding: 0.75rem 1rem;
-    text-align: center;
-    background: var(--ci-surface-mid);
-    color: var(--ci-primary);
-    font-family: var(--ci-font-body);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    text-decoration: none;
-    border-top: 1px solid var(--ci-surface-high);
-    transition: background 0.15s ease;
-}
-
-.ci-course-card__footer:hover,
-.ci-course-card__footer:focus {
-    background: var(--ci-primary-light);
-    color: var(--ci-primary);
-    text-decoration: none;
-}
-
-/* Badge wrapper — holds health + status badges side by side */
-.ci-course-card__badges {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    flex-shrink: 0;
-}
-
-/* Health score letter badge */
-.ci-health-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.375rem;
-    font-family: var(--ci-font-head);
-    font-size: 0.875rem;
-    font-weight: 800;
-    cursor: default;
-}
-
-.ci-health--a { background: #e8f5e9; color: #1b5e20; }
-.ci-health--b { background: #e3f2fd; color: #0d47a1; }
-.ci-health--c { background: #fff8e1; color: #e65100; }
-.ci-health--d { background: #fff3e0; color: #bf360c; }
-.ci-health--f { background: #fce4ec; color: #b71c1c; }
-
-/* Status badge */
-.ci-badge {
-    display: inline-block;
-    padding: 0.2rem 0.625rem;
-    border-radius: 9999px;
-    font-family: var(--ci-font-body);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
-.ci-badge--active {
-    background: #e8f5e9;
-    color: #2e7d32;
-}
-
-.ci-badge--inactive {
-    background: var(--ci-surface-high);
-    color: var(--ci-on-muted);
-}
-
-/* Completion progress */
-.ci-progress-wrap {
-    margin-bottom: 1rem;
-}
-
-.ci-progress-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-bottom: 0.375rem;
-}
-
-.ci-progress-label {
-    font-family: var(--ci-font-body);
-    font-size: 0.75rem;
-    color: var(--ci-on-muted);
-}
-
-.ci-progress-pct {
-    font-family: var(--ci-font-body);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--ci-on-surface);
-}
-
-.ci-progress-bar {
-    height: 0.375rem;
-    background: var(--ci-surface-high);
-    border-radius: 9999px;
-    overflow: hidden;
-}
-
-.ci-progress-bar__fill {
-    height: 100%;
-    background: var(--ci-primary);
-    border-radius: 9999px;
-    min-width: 2px;
-    transition: width 0.4s ease;
-}
-
-/* 2×2 metadata grid */
-.ci-course-meta {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem 1.25rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--ci-surface-high);
-}
-
-.ci-meta-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-}
-
-.ci-meta-label {
-    font-family: var(--ci-font-body);
-    font-size: 0.6875rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--ci-on-muted);
-}
-
-.ci-meta-value {
-    font-family: var(--ci-font-body);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--ci-on-surface);
-    word-break: break-word;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
+/* === Course card (E2b) === */
+.ci-cards-section { display: flex; flex-direction: column; gap: 16px; }
+.ci-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.ci-course-card { display: flex; flex-direction: column; min-width: 0; background: var(--ci-surface); border: 1px solid var(--ci-surface-high); border-radius: var(--ci-radius); box-shadow: var(--ci-shadow-1); overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) { .ci-course-card:hover { box-shadow: var(--ci-shadow-2); } }
+.ci-course-card__inner { padding: 16px; flex: 1 1 auto; }
+.ci-course-card__header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.ci-course-card__header-text { flex: 1 1 150px; min-width: 0; }
+.ci-course-card__title { font: 700 1rem var(--ci-font-head); color: var(--ci-on-surface); margin: 0 0 8px; overflow-wrap: anywhere; }
+.ci-course-card__subtitle { font-size: .75rem; color: var(--ci-on-muted); margin: 0; }
+.ci-course-card__badges { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; }
+.ci-badge, .ci-health-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 9999px; font-size: .75rem; font-weight: 700; background: var(--ci-surface-high); color: var(--ci-on-surface); }
+.ci-health--a, .ci-health--b, .ci-badge--active { color: var(--ci-success); background: #fff; }
+.ci-health--c { color: var(--ci-warning); background: #fff; }
+.ci-health--d, .ci-health--f { color: var(--ci-danger); background: #fff; }
+.ci-progress-wrap { margin-bottom: 16px; }
+.ci-progress-header { display: flex; justify-content: space-between; gap: 8px; font-size: .75rem; margin-bottom: 8px; }
+.ci-progress-pct, .ci-meta-value { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ci-progress-bar { height: 6px; background: var(--ci-surface-high); border-radius: 9999px; overflow: hidden; }
+.ci-progress-bar__fill { height: 100%; background: var(--ci-primary); }
+.ci-course-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+/* Always 2x2: cards are ~280 px wide at every viewport (auto-fill grid), four columns would break labels mid-word. */
+.ci-meta-item { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ci-meta-label { font-size: .75rem; color: var(--ci-on-surface); }
+.ci-meta-hint { font-size: .6875rem; color: var(--ci-on-muted); }
+.ci-course-card__more { margin-top: 16px; }
+.ci-course-card__more summary { cursor: pointer; color: var(--ci-primary); }
+.ci-course-card__more .ci-course-meta { margin-top: 8px; }
+.ci-course-card__footer { display: flex; min-height: 44px; align-items: center; justify-content: center; padding: 8px 16px; background: var(--ci-surface-mid); color: var(--ci-primary); text-decoration: none; border-top: 1px solid var(--ci-surface-high); }
+.ci-course-card__footer:focus-visible, .ci-course-card__more summary:focus-visible { outline: 3px solid var(--ci-primary); outline-offset: -3px; }
 
 /* ─── Pagination ─────────────────────────────────────────────────────── */
 
