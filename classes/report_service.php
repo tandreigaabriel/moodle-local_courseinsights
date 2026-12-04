@@ -347,15 +347,8 @@ class report_service {
         if (has_capability($capability, \context_system::instance(), $userid)) {
             return null;
         }
-        $cache = \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_courseinsights', 'allowedcourses');
-        $key = $userid . ':' . $capability;
-        $ids = $cache->get($key);
-        if ($ids === false) {
-            $courses = get_user_capability_course($capability, $userid);
-            $ids = array_map('intval', array_column($courses ?: [], 'id'));
-            $cache->set($key, $ids);
-        }
-        return $ids;
+        $courses = get_user_capability_course($capability, $userid);
+        return array_map('intval', array_column($courses ?: [], 'id'));
     }
 
     /**
@@ -1459,7 +1452,7 @@ class report_service {
 
         $cached = $cache->get($snapshotkey);
         if (is_array($cached)) {
-            return $cached;
+            return self::build_site_overview_payload($atriskdays);
         }
 
         $record = $DB->get_record(
@@ -1478,7 +1471,7 @@ class report_service {
         }
 
         $cache->set($snapshotkey, $payload);
-        return $payload;
+        return self::build_site_overview_payload($atriskdays);
     }
 
     /**
@@ -1549,7 +1542,7 @@ class report_service {
                JOIN {user} u
                       ON u.id = ue.userid
                      AND u.deleted = 0 AND u.confirmed = 1 AND u.suspended = 0
-               JOIN {course} c ON c.id = e.courseid AND c.id <> :site AND c.visible = 1
+               JOIN {course} c ON c.id = e.courseid AND c.id <> :site
                LEFT JOIN {user_lastaccess} la ON la.userid = ue.userid AND la.courseid = e.courseid
                LEFT JOIN (
                    SELECT course AS courseid, userid
@@ -2798,14 +2791,18 @@ class report_service {
             array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams, $visibilityparams)
         );
 
-        $coursecompletions = (int) $DB->count_records_select(
-            'course_completions',
-            'timecompleted IS NOT NULL AND timecompleted > 0'
+        $coursecompletions = (int) $DB->count_records_sql(
+            "SELECT COUNT(*) FROM {course_completions} cc JOIN {course} c ON c.id = cc.course
+              WHERE cc.timecompleted IS NOT NULL AND cc.timecompleted > 0 AND {$visibility}",
+            $visibilityparams
         );
 
-        $activitycompletions = (int) $DB->count_records_select(
-            'course_modules_completion',
-            'completionstate > 0'
+        $activitycompletions = (int) $DB->count_records_sql(
+            "SELECT COUNT(*) FROM {course_modules_completion} cmc
+              JOIN {course_modules} cm ON cm.id = cmc.coursemoduleid
+              JOIN {course} c ON c.id = cm.course
+             WHERE cmc.completionstate > 0 AND {$visibility}",
+            $visibilityparams
         );
 
         $newusers30 = (int) $DB->count_records_select(
@@ -2818,8 +2815,9 @@ class report_service {
             "SELECT COUNT(DISTINCT la.userid)
                FROM {user_lastaccess} la
                JOIN {user} u ON u.id = la.userid
-              WHERE u.deleted = 0 AND la.timeaccess > :cutoff",
-            ['cutoff' => $cutoff30]
+               JOIN {course} c ON c.id = la.courseid
+              WHERE u.deleted = 0 AND la.timeaccess > :cutoff AND {$visibility}",
+            ['cutoff' => $cutoff30] + $visibilityparams
         );
 
         return [
@@ -2900,14 +2898,14 @@ class report_service {
         // instead of streaming one row per (user, day) pair — which can be 100k+ rows on
         // large sites and was the bottleneck in [2/4] of the nightly build task.
         $rows = $DB->get_records_sql(
-            "SELECT DATE_FORMAT(FROM_UNIXTIME(timecreated), '%Y-%m') AS yearmonth,
-                    COUNT(DISTINCT userid) AS activeusers,
+            "SELECT DATE_FORMAT(FROM_UNIXTIME(l.timecreated), '%Y-%m') AS yearmonth,
+                    COUNT(DISTINCT l.userid) AS activeusers,
                     COUNT(*) AS events
                FROM {logstore_standard_log} l
                JOIN {course} c ON c.id = l.courseid
               WHERE {$visibility} AND l.courseid != :site
-                AND userid > 0
-                AND timecreated > :cutoff
+                AND l.userid > 0
+                AND l.timecreated > :cutoff
               GROUP BY yearmonth
               ORDER BY yearmonth ASC",
             ['site' => SITEID, 'cutoff' => $cutoff] + $visibilityparams
@@ -2939,6 +2937,7 @@ class report_service {
         $days   = max(1, $days);
         $cutoff = time() - ($days * DAYSECS);
         $now    = time();
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'riskhid');
 
         $rows = $DB->get_recordset_sql(
             "SELECT u.id AS userid, u.firstname, u.lastname,
@@ -2949,18 +2948,18 @@ class report_service {
                JOIN {user} u
                       ON u.id = ue.userid
                      AND u.deleted = 0 AND u.confirmed = 1 AND u.suspended = 0
-               JOIN {course} c ON c.id = e.courseid AND c.id <> :site AND c.visible = 1
+               JOIN {course} c ON c.id = e.courseid AND c.id <> :site
                LEFT JOIN {user_lastaccess} la ON la.userid = ue.userid AND la.courseid = e.courseid
                LEFT JOIN (
                    SELECT course AS courseid, userid
                      FROM {course_completions}
                     WHERE timecompleted IS NOT NULL AND timecompleted > 0
                ) cc ON cc.courseid = e.courseid AND cc.userid = ue.userid
-              WHERE e.status = 0
+              WHERE e.status = 0 AND {$visibility}
                 AND cc.userid IS NULL
                 AND (la.timeaccess IS NULL OR la.timeaccess < :cutoff)
               ORDER BY COALESCE(la.timeaccess, 0) ASC",
-            ['site' => SITEID, 'cutoff' => $cutoff],
+            ['site' => SITEID, 'cutoff' => $cutoff] + $visibilityparams,
             0,
             $limit
         );
@@ -2996,6 +2995,7 @@ class report_service {
         global $DB;
 
         $days = max(1, $days);
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'risksnaphid');
         $rows = $DB->get_records_sql(
             "SELECT a.id,
                     a.userid,
@@ -3011,10 +3011,10 @@ class report_service {
                     a.daysinactive
                FROM {local_courseinsights_atrisk} a
                JOIN {user} u ON u.id = a.userid AND u.deleted = 0
-               JOIN {course} c ON c.id = a.courseid AND c.visible = 1
-              WHERE a.threshold = :threshold
+               JOIN {course} c ON c.id = a.courseid
+              WHERE a.threshold = :threshold AND {$visibility}
               ORDER BY a.daysinactive DESC, a.lastaccess ASC",
-            ['threshold' => $days],
+            ['threshold' => $days] + $visibilityparams,
             0,
             $limit
         );

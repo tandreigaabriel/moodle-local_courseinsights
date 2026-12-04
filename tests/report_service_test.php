@@ -37,6 +37,44 @@ final class report_service_test extends \advanced_testcase {
     }
 
     /**
+     * Site aggregates and snapshots must respect hidden course access.
+     */
+    public function test_site_snapshot_respects_hidden_course_access(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $student = $generator->create_user();
+        $manager = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $role = create_role('Site reader', 'site_reader', '');
+        assign_capability('local/courseinsights:view', CAP_ALLOW, $role, \context_system::instance());
+        role_assign($role, $manager->id, \context_system::instance());
+        $DB->insert_record('course_completions', (object)[
+            'course' => $course->id, 'userid' => $student->id, 'timecompleted' => time(),
+        ]);
+        $this->setAdminUser();
+        ob_start();
+        try {
+            report_service::rebuild_summary_cache();
+            report_service::rebuild_site_kpis_cache();
+        } finally {
+            ob_end_clean();
+        }
+        $this->setUser($manager);
+        $this->assertCount(1, report_service::get_cached_course_overview($course->id));
+        course_change_visibility($course->id, false);
+        $this->assertCount(0, report_service::get_cached_course_overview($course->id));
+        $this->assertEquals(0, report_service::get_site_overview_snapshot(14)['kpis']['kpi_coursecompletions']);
+        $hiddenrole = create_role('Hidden course reader', 'hidden_reader', '');
+        assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $hiddenrole, \context_system::instance());
+        role_assign($hiddenrole, $manager->id, \context_course::instance($course->id));
+        $this->assertCount(1, report_service::get_cached_course_overview($course->id));
+        $this->assertEquals(1, report_service::get_site_overview_snapshot(14)['kpis']['kpi_coursecompletions']);
+        role_unassign($hiddenrole, $manager->id, \context_course::instance($course->id)->id);
+        $this->assertCount(0, report_service::get_cached_course_overview($course->id));
+    }
+
+    /**
      * Period completions and course inactivity are independent of all-time completion rate.
      */
     public function test_period_completion_and_inactivity(): void {
