@@ -99,14 +99,14 @@
     <div class="ci-top10-grid">
         <div class="ci-chart-card">
             <h3 class="ci-chart-title">{{top10_enrolment_label}}</h3>
-            <form method="get" action="{{site_url}}">
+            <form method="get" action="{{site_url}}" class="ci-top10-form">
                 <label for="ci-site-enrolmentstatus">{{enrolment_status_label}}</label>
-                <select id="ci-site-enrolmentstatus" name="enrolmentstatus">
+                <select id="ci-site-enrolmentstatus" name="enrolmentstatus" class="ci-select">
                     {{#enrolment_status_options}}
                     <option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>
                     {{/enrolment_status_options}}
                 </select>
-                <button type="submit">{{#str}} apply, core {{/str}}</button>
+                <button type="submit" class="ci-btn-ghost">{{#str}} apply, core {{/str}}</button>
             </form>
             <table class="ci-top10-table">
                 <thead>
