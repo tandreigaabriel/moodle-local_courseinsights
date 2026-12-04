@@ -36,7 +36,37 @@ final class report_service_test extends \advanced_testcase {
         $this->resetAfterTest();
     }
 
-    /** Hidden course details are available to administrators. */
+    /**
+     * Only visible cohorts are selectable in the report.
+     */
+    public function test_cohort_selectable(): void {
+        $this->setAdminUser();
+        $visible = $this->getDataGenerator()->create_cohort(['visible' => 1]);
+        $hidden = $this->getDataGenerator()->create_cohort(['visible' => 0]);
+        $this->assertTrue(report_service::is_cohort_selectable($visible->id));
+        $this->assertFalse(report_service::is_cohort_selectable($hidden->id));
+        $this->assertFalse(report_service::is_cohort_selectable(0));
+    }
+
+    /**
+     * Course capability results are cached until explicitly reset.
+     */
+    public function test_allowed_courses_request_cache(): void {
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $user = $generator->create_user();
+        $role = create_role('Course reader', 'course_reader', '');
+        assign_capability('local/courseinsights:view', CAP_ALLOW, $role, \context_system::instance());
+        $this->assertSame([], report_service::allowed_courseids($user->id));
+        role_assign($role, $user->id, \context_course::instance($course->id));
+        $this->assertSame([], report_service::allowed_courseids($user->id));
+        report_service::reset_request_caches();
+        $this->assertEquals([$course->id], report_service::allowed_courseids($user->id));
+    }
+
+    /**
+     * Hidden course details are available to administrators.
+     */
     public function test_hidden_course_detail(): void {
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course(['visible' => 0]);
@@ -45,7 +75,9 @@ final class report_service_test extends \advanced_testcase {
         $this->assertFalse((bool) $detail->visible);
     }
 
-    /** An empty cohort has zero period completions. */
+    /**
+     * An empty cohort has zero period completions.
+     */
     public function test_empty_cohort_course_detail(): void {
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
@@ -78,18 +110,54 @@ final class report_service_test extends \advanced_testcase {
         } finally {
             ob_end_clean();
         }
+        $DB->insert_record('local_courseinsights_atrisk', (object)[
+            'userid' => $student->id, 'courseid' => $course->id, 'threshold' => 14,
+            'lastaccess' => 0, 'daysinactive' => 20, 'timemodified' => time(),
+        ]);
         $this->setUser($manager);
         $this->assertCount(1, report_service::get_cached_course_overview($course->id));
         course_change_visibility($course->id, false);
         $this->assertCount(0, report_service::get_cached_course_overview($course->id));
-        $this->assertEquals(0, report_service::get_site_overview_snapshot(14)['kpis']['kpi_coursecompletions']);
+        $snapshot = report_service::get_site_overview_snapshot(14);
+        $this->assertEquals(1, $snapshot['kpis']['kpi_coursecompletions']);
+        $this->assertCount(0, $snapshot['topenrol']['all']);
+        $this->assertCount(0, $snapshot['topcompl']);
+        $this->assertCount(0, report_service::get_atrisk_students_from_snapshot(14));
         $hiddenrole = create_role('Hidden course reader', 'hidden_reader', '');
         assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $hiddenrole, \context_system::instance());
         role_assign($hiddenrole, $manager->id, \context_course::instance($course->id));
+        report_service::reset_request_caches();
         $this->assertCount(1, report_service::get_cached_course_overview($course->id));
-        $this->assertEquals(1, report_service::get_site_overview_snapshot(14)['kpis']['kpi_coursecompletions']);
+        $snapshot = report_service::get_site_overview_snapshot(14);
+        $this->assertEquals(1, $snapshot['kpis']['kpi_coursecompletions']);
+        $this->assertCount(1, $snapshot['topenrol']['all']);
+        $this->assertCount(1, $snapshot['topcompl']);
+        $this->assertCount(1, report_service::get_atrisk_students_from_snapshot(14));
         role_unassign($hiddenrole, $manager->id, \context_course::instance($course->id)->id);
+        report_service::reset_request_caches();
         $this->assertCount(0, report_service::get_cached_course_overview($course->id));
+    }
+
+    /**
+     * A rebuilt snapshot remains stable when underlying completion data changes.
+     */
+    public function test_site_snapshot_does_not_recalculate_on_read(): void {
+        global $DB;
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $student = $this->getDataGenerator()->create_user();
+        ob_start();
+        try {
+            report_service::rebuild_site_kpis_cache();
+        } finally {
+            ob_end_clean();
+        }
+        $before = report_service::get_site_overview_snapshot(14);
+        $DB->insert_record('course_completions', (object)[
+            'course' => $course->id, 'userid' => $student->id, 'timecompleted' => time(),
+        ]);
+        $this->assertSame($before, report_service::get_site_overview_snapshot(14));
+        $this->assertSame($before, report_service::get_site_overview_snapshot(14));
     }
 
     /**
@@ -224,6 +292,48 @@ final class report_service_test extends \advanced_testcase {
     }
 
     /**
+     * Cohort heatmap counts daily events for enrolled members using bounded queries.
+     */
+    public function test_cohort_heatmap_aggregates_daily_events(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $cohort = $generator->create_cohort();
+        $member = $generator->create_user();
+        $outsider = $generator->create_user();
+        $generator->enrol_user($member->id, $course->id);
+        $generator->enrol_user($outsider->id, $course->id);
+        cohort_add_member($cohort->id, $member->id);
+        $day = (int) floor((time() - 2 * DAYSECS) / DAYSECS) * DAYSECS;
+        $context = \context_course::instance($course->id);
+        $events = [
+            [$member->id, 3600], [$member->id, 7200], [$outsider->id, 10800],
+            [$member->id, DAYSECS + 3600],
+        ];
+        foreach ($events as [$userid, $offset]) {
+            $DB->insert_record('logstore_standard_log', (object)[
+                'eventname' => 'test', 'component' => 'core', 'action' => 'viewed', 'target' => 'course',
+                'crud' => 'r', 'edulevel' => 2, 'contextid' => $context->id, 'contextlevel' => CONTEXT_COURSE,
+                'contextinstanceid' => $course->id, 'userid' => $userid, 'courseid' => $course->id,
+                'timecreated' => $day + $offset,
+            ]);
+        }
+        $reads = $DB->perf_get_reads();
+        $weeks = report_service::get_engagement_heatmap($course->id, $cohort->id);
+        $reads = $DB->perf_get_reads() - $reads;
+        $cells = [];
+        foreach ($weeks as $week) {
+            foreach ($week['days'] as $cell) {
+                $cells[$cell['date']] = $cell['count'];
+            }
+        }
+        $this->assertSame(2, $cells[date('Y-m-d', $day)]);
+        $this->assertSame(1, $cells[date('Y-m-d', $day + DAYSECS)]);
+        // Three bounded date ranges cover the 364-day calendar without fetching raw events.
+        $this->assertSame(3, $reads);
+    }
+
+    /**
      * Cohort metrics must count only enrolled members.
      */
     public function test_cohort_population_overview(): void {
@@ -302,6 +412,102 @@ final class report_service_test extends \advanced_testcase {
         $this->assertSame([], report_service::get_submission_timeline($course->id, $cohort->id));
         $this->assertSame([], report_service::get_engagement_heatmap($course->id, $cohort->id));
         $this->assertEquals(0, report_service::get_course_trend($course->id, $cohort->id)['trend_active_curr']);
+    }
+
+    /**
+     * Non-empty activity metrics distinguish cohort members from other students.
+     */
+    public function test_cohort_nonempty_activity_metrics(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+        require_once($CFG->dirroot . '/mod/assign/locallib.php');
+        require_once($CFG->libdir . '/gradelib.php');
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $cohort = $generator->create_cohort();
+        $context = \context_course::instance($course->id);
+        $assignment = $generator->create_module('assign', ['course' => $course->id]);
+        $assign = new \assign(\context_module::instance($assignment->cmid), null, null);
+        $quiz = $generator->create_module('quiz', ['course' => $course->id, 'grade' => 100, 'sumgrades' => 1]);
+        $qgen = $generator->get_plugin_generator('core_question');
+        $category = $qgen->create_question_category();
+        $question = $qgen->create_question('shortanswer', null, ['category' => $category->id]);
+        quiz_add_quiz_question($question->id, $quiz);
+        $page = $generator->create_module('page', ['course' => $course->id, 'completion' => COMPLETION_TRACKING_MANUAL]);
+        $item = \grade_item::fetch_course_item($course->id);
+        set_config('enabled_stores', 'logstore_standard', 'tool_log');
+        get_log_manager(true);
+        $eventtime = (int) floor(time() / DAYSECS) * DAYSECS - 2 * DAYSECS + 12 * HOURSECS;
+        foreach ([true, false] as $member) {
+            $user = $generator->create_user();
+            $generator->enrol_user($user->id, $course->id, 'student');
+            if ($member) {
+                cohort_add_member($cohort->id, $user->id);
+            }
+            $item->update_final_grade($user->id, $member ? 70 : 90);
+            $submission = $assign->get_user_submission($user->id, true);
+            $submission->status = ASSIGN_SUBMISSION_STATUS_SUBMITTED;
+            $submission->timemodified = $eventtime;
+            $DB->update_record('assign_submission', $submission);
+            $quizobj = \mod_quiz\quiz_settings::create($quiz->id, $user->id);
+            $quba = \question_engine::make_questions_usage_by_activity('mod_quiz', $quizobj->get_context());
+            $quba->set_preferred_behaviour($quizobj->get_quiz()->preferredbehaviour);
+            $attempt = quiz_create_attempt($quizobj, 1, false, $eventtime, false, $user->id);
+            quiz_start_new_attempt($quizobj, $quba, $attempt, 1, $eventtime);
+            quiz_attempt_save_started($quizobj, $quba, $attempt);
+            \mod_quiz\quiz_attempt::create($attempt->id)->process_finish($eventtime, false);
+            $DB->insert_record('course_modules_completion', (object)[
+                'coursemoduleid' => $page->cmid, 'userid' => $user->id,
+                'completionstate' => COMPLETION_COMPLETE, 'timemodified' => $eventtime,
+            ]);
+            for ($i = 0; $i < 2; $i++) {
+                \core\event\course_viewed::create(['context' => $context, 'userid' => $user->id])->trigger();
+            }
+            get_log_manager()->dispose();
+            $DB->set_field(
+                'logstore_standard_log',
+                'timecreated',
+                $eventtime,
+                ['courseid' => $course->id, 'userid' => $user->id]
+            );
+            $lastlog = $DB->get_field_sql(
+                'SELECT MAX(id) FROM {logstore_standard_log} WHERE courseid = ? AND userid = ?',
+                [$course->id, $user->id]
+            );
+            $DB->set_field('logstore_standard_log', 'timecreated', $eventtime - 1, ['id' => $lastlog]);
+        }
+        $DB->insert_record('local_courseinsights_log_rollup', (object)[
+            'courseid' => $course->id, 'logdate' => (int) floor($eventtime / DAYSECS), 'event_count' => 4,
+        ]);
+        foreach ([0 => 2, $cohort->id => 1] as $cohortid => $expected) {
+            $grades = report_service::get_grade_distribution($course->id, $cohortid);
+            $this->assertSame($expected, array_sum(array_column($grades, 'count')));
+            $this->assertSame($expected, report_service::get_quiz_score_breakdown($course->id, $cohortid)[0]['attempts']);
+            $timeline = report_service::get_submission_timeline($course->id, $cohortid);
+            $this->assertSame($expected, array_sum(array_column($timeline, 'count')));
+            $heat = report_service::get_engagement_heatmap($course->id, $cohortid);
+            $count = 0;
+            foreach ($heat as $week) {
+                $count += array_sum(array_column($week['days'], 'count'));
+            }
+            $this->assertSame(2 * $expected, $count);
+            $trend = report_service::get_course_trend($course->id, $cohortid);
+            foreach (['trend_active_curr', 'trend_subs_curr', 'trend_quiz_curr'] as $key) {
+                $this->assertSame($expected, $trend[$key], $key);
+            }
+            $this->assertCount($expected, report_service::get_top_students_by_grade($course->id, 20, $cohortid));
+            $this->assertSame($expected, report_service::get_module_completion_funnel($course->id, $cohortid)[0]['completions']);
+            $start = userdate($eventtime - DAYSECS, '%Y-%m-%d');
+            $end = userdate($eventtime + DAYSECS, '%Y-%m-%d');
+            $overview = report_service::get_course_overview(['courseid' => $course->id, 'cohortid' => $cohortid,
+                'startdate' => $start, 'enddate' => $end], 0, 0)[$course->id];
+            $detail = report_service::get_course_detail($course->id, 'all', $cohortid, $start, $end);
+            foreach (['submittedassignments', 'quizattempts'] as $field) {
+                $this->assertEquals($expected, $overview->$field, $field);
+                $this->assertEquals($overview->$field, $detail->$field, $field);
+            }
+        }
     }
 
     /**

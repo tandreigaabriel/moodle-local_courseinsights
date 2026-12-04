@@ -47,6 +47,9 @@ if (
 $courseid = required_param('courseid', PARAM_INT);
 $print    = optional_param('print', 0, PARAM_INT);
 $filters = \local_courseinsights\report_service::get_filters_from_request();
+if (!\local_courseinsights\report_service::is_cohort_selectable($filters['cohortid'])) {
+    $filters['cohortid'] = 0;
+}
 $coursecontext = \context_course::instance($courseid);
 require_capability('local/courseinsights:view', $coursecontext);
 $course = get_course($courseid);
@@ -332,9 +335,9 @@ if (!$print) {
 }
 
 if (!empty($filters['cohortid'])) {
-    $cohortname = $DB->get_field('cohort', 'name', ['id' => $filters['cohortid']]);
+    $cohortname = \local_courseinsights\report_service::get_cohort_options()[$filters['cohortid']];
     if ($cohortname !== false) {
-        echo $OUTPUT->notification(get_string('cohortfilter_note', 'local_courseinsights', s(format_string($cohortname))), 'info');
+        echo $OUTPUT->notification(get_string('cohortfilter_note', 'local_courseinsights', $cohortname), 'info');
     }
 }
 echo $OUTPUT->render_from_template('local_courseinsights/course_detail', $templatecontext);

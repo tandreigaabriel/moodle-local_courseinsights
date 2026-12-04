@@ -489,3 +489,83 @@ GNU General Public License v3 or later — see [LICENSE](LICENSE) or [gnu.org/li
 - Initial release
 
 Enrolment counts include distinct users with a configured student role and exclude suspended or deleted accounts. Active requires an enabled enrolment and method within its start and end dates; inactive means no active enrolment in the course.
+
+## What each metric means
+
+Date bounds apply only where stated. “Current” is a snapshot, not a count of historical changes. Empty date bounds leave the corresponding side open. Cohort, enrolment and visibility filters differ between reports; fixed windows do not use the selected period. Site overview may use a cached snapshot.
+
+| Page | String key | Displayed label | Time scope | Calculation in `classes/report_service.php` |
+| --- | --- | --- | --- | --- |
+| Dashboard / export | enrolledstudents | Enrolled students (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | kpi_enrolments_active | Active enrolments (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | kpi_enrolments_inactive | Inactive enrolments (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | completionrate | Completion rate (all time) % | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | teachers | Teachers (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | assignments | Assignments (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | quizzes | Quizzes / exams (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | exams | Exams (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | miniquizzes | Mini exams (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | avgquizgrade | Average quiz grade % (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | lastactivity | Last student activity (all time) | Current / all time; no date bounds | get_course_overview() L440, L531–567; attach_teacher_names() L907 |
+| Dashboard / export | completedinperiod | Completed in period (selected period) | Selected period; bounds optional | get_course_overview() L531–567 |
+| Dashboard / export | submittedassignments | Students with assignment submissions (selected period) | Selected period; bounds optional | get_course_overview() L531–567 |
+| Dashboard / export | quizattempts | Students with completed quiz attempts (selected period) | Selected period; bounds optional | get_course_overview() L531–567 |
+| Dashboard / export | examattempts | Students with completed exams (selected period) | Selected period; bounds optional | get_course_overview() L531–567 |
+| Dashboard / export | miniquizattempts | Students with completed mini exams (selected period) | Selected period; bounds optional | get_course_overview() L531–567 |
+| Course detail | completionrate | Completion rate (all time) % | Current / all time; no date bounds | get_course_detail() L2164; get_course_overview() L531–567 |
+| Course detail | enrolledstudents | Enrolled students (all time) | Current / all time; no date bounds | get_course_detail() L2164; get_course_overview() L531–567 |
+| Course detail | teachers | Teachers (all time) | Current / all time; no date bounds | get_course_detail() L2164; get_course_overview() L531–567 |
+| Course detail | lastactivity | Last student activity (all time) | Current / all time; no date bounds | get_course_detail() L2164; get_course_overview() L531–567 |
+| Course detail | completedinperiod | Completed in period (selected period) | Selected period; bounds optional | get_course_detail() L2303; get_course_overview() L531–567 |
+| Course detail | detail_submissions_alltime | Students with assignment submissions (selected period) | Selected period; bounds optional | get_course_detail() L2303; get_course_overview() L531–567 |
+| Course detail | detail_quizattempts_alltime | Students with completed quiz attempts (selected period) | Selected period; bounds optional | get_course_detail() L2303; get_course_overview() L531–567 |
+| Course detail | totalassignments | Total assignments (current) | Current; no date bounds | get_course_detail() L2268 |
+| Course detail | totalquizzes | Total quizzes (current) | Current; no date bounds | get_course_detail() L2268 |
+| Course detail | forumactivities | Forum activities (current) | Current; no date bounds | get_course_detail() L2268 |
+| Course detail | gradedistribution | Grade distribution (all time) | All time; no date bounds | get_grade_distribution() L2325; get_quiz_score_breakdown() L2544; get_top_students_by_grade() L3320 |
+| Course detail | quizbreakdown | Quiz score breakdown (all time) | All time; no date bounds | get_grade_distribution() L2325; get_quiz_score_breakdown() L2544; get_top_students_by_grade() L3320 |
+| Course detail | leaderboard | Top students by grade (all time) | All time; no date bounds | get_grade_distribution() L2325; get_quiz_score_breakdown() L2544; get_top_students_by_grade() L3320 |
+| Course detail | modulefunnel | Activity completion funnel (current) | Current; no date bounds | get_module_completion_funnel() L3246 |
+| Course detail | submissiontimeline | Assignment submission timeline (last 30 days) | Fixed: last 30 calendar days including today | get_submission_timeline() L2623 |
+| Course detail | engagementheatmap | Engagement heatmap (last 52 weeks) | Fixed: 52 weeks, UTC days | get_engagement_heatmap() L2692 |
+| Course detail | trend_active | Active users (last 30 days) | Fixed: last 30 days versus previous 30 days | get_course_trend() L2792 |
+| Course detail | trend_subs | Submissions (last 30 days) | Fixed: last 30 days versus previous 30 days | get_course_trend() L2792 |
+| Course detail | trend_quiz | Quiz attempts (last 30 days) | Fixed: last 30 days versus previous 30 days | get_course_trend() L2792 |
+| Course detail | studentactivitytable | Student activity (all time) | All time; inactivity threshold is configurable | get_student_activity_table() L2417 |
+| Site overview | kpi_totalcourses | Total Courses (all time) | Current / all time; no date bounds | get_site_kpis() L2843; snapshot L1451 |
+| Site overview | kpi_enrolments_active | Active enrolments (all time) | Current / all time; no date bounds | get_site_kpis() L2843; snapshot L1451 |
+| Site overview | kpi_enrolments_inactive | Inactive enrolments (all time) | Current / all time; no date bounds | get_site_kpis() L2843; snapshot L1451 |
+| Site overview | kpi_coursecompletions | Course Completions (all time) | Current / all time; no date bounds | get_site_kpis() L2843; snapshot L1451 |
+| Site overview | kpi_activitycompletions | Activity Completions (all time) | Current / all time; no date bounds | get_site_kpis() L2843; snapshot L1451 |
+| Site overview | kpi_activeusers | Active Users (30 days) | Fixed: last 30 days | get_site_kpis() L2843 |
+| Site overview | kpi_newusers | New Registrations (30 days) | Fixed: last 30 days | get_site_kpis() L2843 |
+| Site overview | top10_enrolment | Top 10 by enrolment (current) | Current, selected enrolment status | get_top_courses_by_enrolment() L2919; snapshot L1451 |
+| Site overview | top10_completion | Top 10 by completion rate (all time) | All time, current enrolments | get_top_courses_by_completion() L3196 |
+| Site overview | monthly_trend_label | Monthly Activity Trend (12 months) | Fixed: last 12 months, grouped by calendar month | get_monthly_active_users() L2969 |
+| Site overview | atrisk_heading | At-risk students (current) | Current; configurable inactivity threshold | get_atrisk_students() L3013; snapshot L3073 |
+| User report | userreport_col_status | Status (current) | Current / all time; no date bounds | get_user_progress() L3125 |
+| User report | userreport_col_lastaccess | Last access (all time) | Current / all time; no date bounds | get_user_progress() L3125 |
+| User report | userreport_col_grade | Grade (current) | Current / all time; no date bounds | get_user_progress() L3125 |
+
+| Course detail | col_lastaccess | Last Access (all time) | All time | get_student_activity_table() L2417 |
+| Course detail | col_visits | Log events (all time) | All time | get_student_activity_table() L2417 |
+| Course detail | col_forumposts | Forum Posts (all time) | All time | get_student_activity_table() L2417 |
+| Course detail | col_submissions | Submissions (all time) | All time | get_student_activity_table() L2417 |
+| Course detail | col_quizattempts | Quiz Attempts (all time) | All time | get_student_activity_table() L2417 |
+| Course detail | col_quizstudents | Students (all time) | All time | get_quiz_score_breakdown() L2544 |
+| Course detail | col_avg | Avg (all time) | All time | get_quiz_score_breakdown() L2544 |
+| Course detail | col_min | Min (all time) | All time | get_quiz_score_breakdown() L2544 |
+| Course detail | col_max | Max (all time) | All time | get_quiz_score_breakdown() L2544 |
+| Course detail | col_passrate | Pass Rate (all time) | All time | get_quiz_score_breakdown() L2544 |
+| Course detail | col_completions | Completions (all time) | Current completion state | get_module_completion_funnel() L3246 |
+| Course detail | col_completionpct | Completion % (all time) | Current completion state | get_module_completion_funnel() L3246 |
+| Course detail | col_grade | Grade / Max (all time) | All time | get_top_students_by_grade() L3320 |
+| Course detail | col_score_pct | Score % (all time) | All time | get_top_students_by_grade() L3320 |
+| Site overview | monthly_col_activeusers | Active Users | Per month, last 12 months | get_monthly_active_users() L2969 |
+| Site overview | monthly_col_events | Total Events | Per month, last 12 months | get_monthly_active_users() L2969 |
+| Site overview | atrisk_col_lastaccess | Last Access | Current / all time; configurable threshold | get_atrisk_students() L3013; get_atrisk_students_from_snapshot() L3073 |
+| Site overview | atrisk_col_days | Days Inactive | Current / all time; configurable threshold | get_atrisk_students() L3013; get_atrisk_students_from_snapshot() L3073 |
+| Site overview | atrisk_col_riskscore | Risk | Current / all time; configurable threshold | get_atrisk_students() L3013; get_atrisk_students_from_snapshot() L3073 |
+| Site overview | students_status | Students ({$a}) | Current, selected enrolment status | get_top_courses_by_enrolment() L2919 |
+
+The course student activity table includes last access, log events, forum posts, submissions and quiz attempts (all time); inactivity uses the configured threshold. Quiz breakdown contains graded students, average, minimum, maximum and pass rate; the activity funnel contains completion counts and percentages; the leaderboard contains grade and percentage. Site monthly rows contain active users and events per month; the at-risk list contains last access, days inactive and risk score. These columns inherit the time scope of their table above. Course status uses last access within 30 days.

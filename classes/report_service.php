@@ -144,6 +144,16 @@ class report_service {
     }
 
     /**
+     * Check whether a cohort is available in the filter.
+     *
+     * @param int $id Cohort ID.
+     * @return bool Whether the cohort is selectable.
+     */
+    public static function is_cohort_selectable(int $id): bool {
+        return $id > 0 && array_key_exists($id, self::get_cohort_options());
+    }
+
+    /**
      * Returns the category options for the category filter, including the
      * "all categories" option. Categories are ordered by tree path and
      * indented to reflect their hierarchy depth.
@@ -344,12 +354,31 @@ class report_service {
      * @return array|null Course IDs, or null for site-wide access.
      */
     public static function allowed_courseids(int $userid, string $capability = 'local/courseinsights:view'): ?array {
+        $cache = \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_courseinsights', 'allowedcourses');
+        $key = $userid . ':' . $capability;
+        $cached = $cache->get($key);
+        if ($cached !== false) {
+            return $cached['courses'];
+        }
         if (has_capability($capability, \context_system::instance(), $userid)) {
+            $cache->set($key, ['courses' => null]);
             return null;
         }
         $courses = get_user_capability_course($capability, $userid);
-        return array_map('intval', array_column($courses ?: [], 'id'));
+        $ids = array_map('intval', array_column($courses ?: [], 'id'));
+        $cache->set($key, ['courses' => $ids]);
+        return $ids;
     }
+
+    /**
+     * Purge cached course permissions for the current request.
+     */
+    public static function reset_request_caches(): void {
+        \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_courseinsights', 'allowedcourses')->purge();
+    }
+
+    /** @var bool Whether site aggregates are being built for all courses. */
+    private static bool $sitewidebuild = false;
 
     /**
      * Builds the visibility predicate for the current user.
@@ -360,6 +389,9 @@ class report_service {
      */
     private static function visibility_sql(string $alias, string $prefix): array {
         global $DB, $USER;
+        if (self::$sitewidebuild) {
+            return ['1 = 1', []];
+        }
         $hidden = empty($USER->id) && CLI_SCRIPT ? null :
             self::allowed_courseids((int) ($USER->id ?? 0), 'moodle/course:viewhiddencourses');
         if ($hidden === null) {
@@ -1416,11 +1448,15 @@ class report_service {
      * @param int $atriskdays Inactivity threshold used by the at-risk list.
      * @return array Site overview payload.
      */
-    private static function build_site_overview_payload(int $atriskdays): array {
+    public static function build_site_overview_payload(int $atriskdays): array {
         $months = max(3, min(12, (int) get_config('local_courseinsights', 'monthlytrendmonths') ?: 6));
         return [
             'kpis'         => self::get_site_kpis(),
-            'topenrol'     => self::get_top_courses_by_enrolment(10),
+            'topenrol'     => [
+                'all' => self::get_top_courses_by_enrolment(10, 'all'),
+                'active' => self::get_top_courses_by_enrolment(10, 'active'),
+                'inactive' => self::get_top_courses_by_enrolment(10, 'inactive'),
+            ],
             'topcompl'     => self::get_top_courses_by_completion(10),
             'monthlytrend' => self::get_monthly_active_users($months),
             'generated'    => time(),
@@ -1452,7 +1488,7 @@ class report_service {
 
         $cached = $cache->get($snapshotkey);
         if (is_array($cached)) {
-            return self::build_site_overview_payload($atriskdays);
+            return self::filter_site_snapshot($cached);
         }
 
         $record = $DB->get_record(
@@ -1471,7 +1507,38 @@ class report_service {
         }
 
         $cache->set($snapshotkey, $payload);
-        return self::build_site_overview_payload($atriskdays);
+        return self::filter_site_snapshot($payload);
+    }
+
+    /**
+     * Filter cached course lists using current visibility permissions.
+     *
+     * @param array $payload Cached site overview.
+     * @return array|null Filtered payload, or null for an obsolete snapshot.
+     */
+    private static function filter_site_snapshot(array $payload): ?array {
+        global $DB;
+        if (
+            !isset($payload['topenrol']['all']) || !isset($payload['topenrol']['active']) ||
+            !isset($payload['topenrol']['inactive']) || !isset($payload['topcompl'])
+        ) {
+            return null;
+        }
+        [$visibility, $params] = self::visibility_sql('c', 'snapshotvisible');
+        $visibleids = $DB->get_fieldset_sql("SELECT c.id FROM {course} c WHERE {$visibility}", $params);
+        $visible = array_fill_keys($visibleids, true);
+        $filter = static function (array $rows) use ($visible): array {
+            $rows = array_values(array_filter($rows, static fn($row) => isset($row['courseid'], $visible[$row['courseid']])));
+            foreach ($rows as $index => &$row) {
+                $row['rank'] = $index + 1;
+            }
+            return $rows;
+        };
+        foreach ($payload['topenrol'] as $status => $rows) {
+            $payload['topenrol'][$status] = $filter($rows);
+        }
+        $payload['topcompl'] = $filter($payload['topcompl']);
+        return $payload;
     }
 
     /**
@@ -1488,7 +1555,12 @@ class report_service {
 
         $atriskdays = max(1, (int) get_config('local_courseinsights', 'studentinactivitydays') ?: 14);
         $snapshotkey = self::get_site_overview_snapshot_key($atriskdays);
-        $payload = self::build_site_overview_payload($atriskdays);
+        self::$sitewidebuild = true;
+        try {
+            $payload = self::build_site_overview_payload($atriskdays);
+        } finally {
+            self::$sitewidebuild = false;
+        }
         $payloadjson = json_encode($payload);
         $now = time();
 
@@ -2611,7 +2683,7 @@ class report_service {
     /**
      * Returns a 52-week calendar heatmap of daily event counts for a course.
      *
-     * Reads bounded log rows and groups them in PHP so the query remains portable.
+     * Aggregates cohort events by UTC day in bounded, portable SQL queries.
      *
      * @param int $courseid The course ID.
      * @param int $cohortid Cohort ID, or zero for all users.
@@ -2625,26 +2697,26 @@ class report_service {
         $weekstart = $today - ($dow - 1) * DAYSECS;
         $startday  = $weekstart - 51 * 7 * DAYSECS; // 52 weeks total.
 
-        // The rollup has no user dimension, so cohort filtering requires individual log events.
-        $startbucket = (int) ($startday / 86400);
+        // The rollup has no user dimension; aggregate cohort events in SQL instead.
+        $startbucket = (int) ($startday / DAYSECS);
 
         if ($cohortid > 0) {
             [$cohortsql, $cp] = self::cohort_population_sql($cohortid, 'hu', 'l.courseid', 'heatcohort');
-            $events = $DB->get_recordset_sql(
-                "SELECT l.timecreated FROM {logstore_standard_log} l
-                   JOIN {user} hu ON hu.id = l.userid
-                  WHERE l.courseid = :courseid AND l.timecreated >= :since {$cohortsql}",
-                ['courseid' => $courseid, 'since' => $startbucket * 86400] + $cp
-            );
-            $counts = [];
-            foreach ($events as $event) {
-                $bucket = (int) floor($event->timecreated / 86400);
-                $counts[$bucket] = ($counts[$bucket] ?? 0) + 1;
-            }
-            $events->close();
             $rows = [];
-            foreach ($counts as $bucket => $count) {
-                $rows[] = (object)['logdate' => $bucket, 'event_count' => $count];
+            // A 52-week calendar needs 364 buckets; bound each result to at most 168 rows.
+            for ($offset = 0; $offset < 52 * 7; $offset += 168) {
+                $from = $startbucket + $offset;
+                $until = min($from + 168, $startbucket + 52 * 7);
+                $batch = $DB->get_records_sql(
+                    "SELECT FLOOR(l.timecreated / 86400) AS logdate, COUNT(*) AS event_count
+                       FROM {logstore_standard_log} l
+                       JOIN {user} hu ON hu.id = l.userid
+                      WHERE l.courseid = :courseid AND l.timecreated >= :since
+                        AND l.timecreated < :until {$cohortsql}
+                   GROUP BY FLOOR(l.timecreated / 86400)",
+                    ['courseid' => $courseid, 'since' => $from * DAYSECS, 'until' => $until * DAYSECS] + $cp
+                );
+                $rows += $batch;
             }
         } else {
             $rows = $DB->get_records_sql(
@@ -2871,6 +2943,7 @@ class report_service {
         foreach ($rows as $r) {
             $result[] = [
                 'rank'       => $rank++,
+                'courseid'   => (int) $r->id,
                 'coursename' => format_string($r->fullname),
                 'count'      => (int) $r->enrolcount,
             ];
@@ -3154,6 +3227,7 @@ class report_service {
             $pct       = $enrolled > 0 ? round($completed / $enrolled * 100, 1) : 0;
             $result[]  = [
                 'rank'       => $rank++,
+                'courseid'   => (int) $r->id,
                 'coursename' => format_string($r->fullname),
                 'count'      => number_format($pct, 1) . '%',
             ];

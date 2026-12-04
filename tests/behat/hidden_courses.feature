@@ -41,3 +41,10 @@ Feature: Hidden courses respect course visibility permissions
     When I open course "visiblecourse" for cohort "examplecohort"
     And I follow "Alice Member"
     Then the "href" attribute of "Back to course" "link" should contain "cohortid="
+
+  Scenario: Manager opens the hidden course detailed report
+    Given I log in as "manager1"
+    When I visit "/local/courseinsights/index.php"
+    And I click on "//div[contains(@class, 'ci-course-card')][.//h4[normalize-space()='Hidden course']]//a" "xpath_element"
+    Then I should see "Hidden course"
+    And I should see "Hidden"

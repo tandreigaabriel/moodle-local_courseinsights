@@ -54,30 +54,13 @@ $cached = \local_courseinsights\report_service::get_site_overview_snapshot($atri
 $snapshotmissing = $cached === null;
 
 if ($snapshotmissing) {
-    $cached = [
-        'kpis' => [
-            'kpi_totalcourses' => 0,
-            'kpi_enrolments_active' => 0,
-            'kpi_enrolments_inactive' => 0,
-            'kpi_coursecompletions' => 0,
-            'kpi_activitycompletions' => 0,
-            'kpi_newusers' => 0,
-            'kpi_activeusers' => 0,
-        ],
-        'topenrol' => [],
-        'topcompl' => [],
-        'monthlytrend' => [],
-    ];
+    $cached = \local_courseinsights\report_service::build_site_overview_payload($atriskdays);
 }
-
-$kpis = \local_courseinsights\report_service::get_site_kpis();
-if (!$snapshotmissing && (!isset($kpis['kpi_enrolments_active']) || !isset($kpis['kpi_enrolments_inactive']))) {
-    $kpis = array_merge($kpis, \local_courseinsights\report_service::get_site_kpis());
-}
+$kpis = $cached['kpis'];
 $enrolmentstatus = optional_param('enrolmentstatus', 'all', PARAM_ALPHA);
 $statuslabels = [
-    'all' => get_string('studentstatus_all', 'local_courseinsights'),
-    'active' => get_string('studentstatus_active', 'local_courseinsights'),
+    'all' => get_string('enrolmentstatus_all', 'local_courseinsights'),
+    'active' => get_string('enrolmentstatus_active', 'local_courseinsights'),
     'inactive' => get_string('enrolmentstatus_inactive', 'local_courseinsights'),
 ];
 if (!isset($statuslabels[$enrolmentstatus])) {
@@ -88,8 +71,8 @@ foreach ($statuslabels as $value => $label) {
     $statusoptions[] = ['value' => $value, 'label' => $label, 'selected' => $value === $enrolmentstatus];
 }
 
-$topenrol = \local_courseinsights\report_service::get_top_courses_by_enrolment(10, $enrolmentstatus);
-$topcompl     = \local_courseinsights\report_service::get_top_courses_by_completion(10);
+$topenrol = $cached['topenrol'][$enrolmentstatus];
+$topcompl     = $cached['topcompl'];
 $monthlytrend = $cached['monthlytrend'];
 $atrisk       = $snapshotmissing ? [] : \local_courseinsights\report_service::get_atrisk_students_from_snapshot($atriskdays, 25);
 
@@ -139,6 +122,7 @@ $brandname    = (string) get_config('local_courseinsights', 'brandname');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
 $templatecontext = array_merge($kpis, [
+    'sitewide_figures_help' => get_string('sitewide_figures_help', 'local_courseinsights'),
     'label_kpi_totalcourses'        => get_string('kpi_totalcourses', 'local_courseinsights'),
     'label_kpi_enrolments_active'   => get_string('kpi_enrolments_active', 'local_courseinsights'),
     'label_kpi_enrolments_inactive' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),
@@ -153,7 +137,7 @@ $templatecontext = array_merge($kpis, [
     'site_url'                      => (new moodle_url('/local/courseinsights/site.php'))->out(false),
     'top10_completion_label'        => get_string('top10_completion', 'local_courseinsights'),
     'top10_col_course'              => get_string('course', 'local_courseinsights'),
-    'top10_col_value'               => get_string('enrolledstudents', 'local_courseinsights'),
+    'top10_col_value'               => get_string('students_status', 'local_courseinsights', $statuslabels[$enrolmentstatus]),
     'top10_col_pct'                 => get_string('completionrate', 'local_courseinsights'),
     'top_enrolments'                => $topenrol,
     'top_completions'               => $topcompl,
