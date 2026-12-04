@@ -29,7 +29,9 @@ require_once($CFG->libdir . '/csvlib.class.php');
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:export', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:export') === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:export', 'nopermissions', '');
+}
 
 $licstatus = \local_courseinsights\license::get_status();
 if (

@@ -24,11 +24,14 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 
 $licstatus = \local_courseinsights\license::get_status();
 if (
@@ -43,16 +46,35 @@ if (
 
 $courseid = required_param('courseid', PARAM_INT);
 $print    = optional_param('print', 0, PARAM_INT);
+$filters = \local_courseinsights\report_service::get_filters_from_request();
+if (optional_param('cohortid', 0, PARAM_INT) !== 0 && $filters['cohortid'] === 0) {
+    \core\notification::info(get_string('cohortfilter_ignored', 'local_courseinsights'));
+}
+$coursecontext = \context_course::instance($courseid);
+require_capability('local/courseinsights:view', $coursecontext);
+$course = get_course($courseid);
+if (!$course->visible) {
+    require_capability('moodle/course:viewhiddencourses', $coursecontext);
+}
 
-$record = \local_courseinsights\report_service::get_course_detail($courseid);
+$record = \local_courseinsights\report_service::get_course_detail(
+    $courseid,
+    $filters['enrolmentstatus'],
+    $filters['cohortid'],
+    $filters['startdate'],
+    $filters['enddate']
+);
 
 if (!$record) {
     redirect(new moodle_url('/local/courseinsights/index.php'));
 }
 
-$url      = new moodle_url('/local/courseinsights/course_detail.php', ['courseid' => $courseid]);
-$dashurl  = new moodle_url('/local/courseinsights/index.php');
-$printurl = new moodle_url('/local/courseinsights/course_detail.php', ['courseid' => $courseid, 'print' => 1]);
+$url      = new moodle_url('/local/courseinsights/course_detail.php', $filters);
+$dashurl  = new moodle_url('/local/courseinsights/index.php', $filters);
+$printurl = new moodle_url(
+    '/local/courseinsights/course_detail.php',
+    array_merge($filters, ['courseid' => $courseid, 'print' => 1])
+);
 
 $PAGE->set_url($url);
 $PAGE->set_title(format_string($record->fullname) . ' — ' . get_string('pluginname', 'local_courseinsights'));
@@ -69,57 +91,62 @@ $lastactivity = !empty($record->lastactivity) ? (int)$record->lastactivity : nul
 $isactive     = $lastactivity && ($now - $lastactivity) < $thirtydays;
 $completionrate = isset($record->completionrate) ? (float)$record->completionrate : null;
 
-$detailsnapshot = \local_courseinsights\report_service::get_course_detail_snapshot($courseid);
+$detailsnapshot = empty($filters['cohortid']) ? \local_courseinsights\report_service::get_course_detail_snapshot($courseid) : null;
 $usesnapshot = is_array($detailsnapshot);
 
 $gradedist = $usesnapshot
     ? ($detailsnapshot['gradedist'] ?? [])
-    : \local_courseinsights\report_service::get_grade_distribution($courseid);
+    : \local_courseinsights\report_service::get_grade_distribution($courseid, $filters['cohortid']);
 $heatmap = $usesnapshot
     ? ($detailsnapshot['heatmap'] ?? [])
-    : \local_courseinsights\report_service::get_engagement_heatmap($courseid);
+    : \local_courseinsights\report_service::get_engagement_heatmap($courseid, $filters['cohortid']);
 
 $timeline = $usesnapshot
     ? ($detailsnapshot['timeline'] ?? [])
-    : \local_courseinsights\report_service::get_submission_timeline($courseid);
+    : \local_courseinsights\report_service::get_submission_timeline($courseid, $filters['cohortid']);
 
 $hasstudentaccess = has_capability('local/courseinsights:manage', $context);
 $studenttable     = $hasstudentaccess
-    ? \local_courseinsights\report_service::get_student_activity_table($courseid)
+    ? \local_courseinsights\report_service::get_student_activity_table(
+        $courseid,
+        $filters['cohortid'],
+        (bool) $filters['inactiveonly']
+    )
     : [];
+$days = (int) get_config('local_courseinsights', 'inactivitydays');
+$days = $days > 0 ? $days : 14;
+foreach ($studenttable as &$student) {
+    $student['inactivelabel'] = $student['inactive'] ? get_string('inactivitybadge', 'local_courseinsights', $days) : '';
+    $student['reporturl'] = (new moodle_url(
+        '/local/courseinsights/user_report.php',
+        array_merge($filters, ['userid' => $student['userid']])
+    ))->out(false);
+}
+unset($student);
 
 $quizbreakdown = $usesnapshot
     ? ($detailsnapshot['quizbreakdown'] ?? [])
-    : \local_courseinsights\report_service::get_quiz_score_breakdown($courseid);
+    : \local_courseinsights\report_service::get_quiz_score_breakdown($courseid, $filters['cohortid']);
 $trend = $usesnapshot
     ? ($detailsnapshot['trend'] ?? [])
-    : \local_courseinsights\report_service::get_course_trend($courseid);
+    : \local_courseinsights\report_service::get_course_trend($courseid, $filters['cohortid']);
 $modulefunnel = $usesnapshot
     ? ($detailsnapshot['modulefunnel'] ?? [])
-    : \local_courseinsights\report_service::get_module_completion_funnel($courseid);
-$leaderboard    = \local_courseinsights\report_service::get_top_students_by_grade($courseid);
+    : \local_courseinsights\report_service::get_module_completion_funnel($courseid, $filters['cohortid']);
+$leaderboard    = \local_courseinsights\report_service::get_top_students_by_grade($courseid, 20, $filters['cohortid']);
 
 $brandaccent  = (string) get_config('local_courseinsights', 'brandaccentcolor');
 $brandlogourl = (string) get_config('local_courseinsights', 'brandlogourl');
 $brandname    = (string) get_config('local_courseinsights', 'brandname');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
-$exporturl = \local_courseinsights\report_service::get_export_url([
-    'courseid'      => $courseid,
-    'categoryid'    => 0,
-    'startdate'     => '',
-    'enddate'       => '',
-    'activitytype'  => 'all',
-    'studentstatus' => 'active',
-    'usecache'      => 0,
-    'sortby'        => 'course',
-    'sortdir'       => 'asc',
-]);
+$exporturl = \local_courseinsights\report_service::get_export_url(array_merge($filters, ['courseid' => $courseid]));
 
 $templatecontext = [
     'coursename'              => format_string($record->fullname),
+    'ishidden'                => !(bool) $course->visible,
     'dashboardurl'            => $dashurl->out(false),
-    'hasexport'               => has_capability('local/courseinsights:export', $context),
+    'hasexport'               => has_capability('local/courseinsights:export', $coursecontext),
     'exporturl'               => $exporturl->out(false),
     'exportlabel'             => get_string('exportcsv', 'local_courseinsights'),
     'isactive'                => $isactive,
@@ -129,6 +156,17 @@ $templatecontext = [
     'completionratedisplay'   => $completionrate !== null ? $completionrate . '%' : '-',
     'completionratewidth'     => ($completionrate !== null ? (int)$completionrate : 0) . '%',
     'enrolledstudents'        => (int)($record->enrolledstudents ?? 0),
+    'completedinperiod'       => (int) $record->completedinperiod,
+    'label_completedinperiod' => get_string('completedinperiod', 'local_courseinsights'),
+    'label_inactive' => get_string('inactive', 'local_courseinsights'),
+    'inactivefilterlabel' => $filters['inactiveonly']
+        ? get_string('showinginactiveonly', 'local_courseinsights', $days)
+        : get_string('inactiveonly', 'local_courseinsights'),
+    'inactivefilteractive' => (bool) $filters['inactiveonly'],
+    'inactivefilterurl' => (new moodle_url(
+        '/local/courseinsights/course_detail.php',
+        array_merge($filters, ['courseid' => $courseid, 'inactiveonly' => $filters['inactiveonly'] ? 0 : 1])
+    ))->out(false),
     'submittedassignments'    => (int)($record->submittedassignments ?? 0),
     'quizattempts'            => (int)($record->quizattempts ?? 0),
     'assignments'             => (int)($record->assignments ?? 0),
@@ -141,8 +179,8 @@ $templatecontext = [
     // Labels.
     'label_completionrate'    => get_string('completionrate', 'local_courseinsights'),
     'label_enrolled'          => get_string('enrolledstudents', 'local_courseinsights'),
-    'label_submissions'       => get_string('submittedassignments', 'local_courseinsights'),
-    'label_quizattempts'      => get_string('quizattempts', 'local_courseinsights'),
+    'label_submissions'       => get_string('detail_submissions_alltime', 'local_courseinsights'),
+    'label_quizattempts'      => get_string('detail_quizattempts_alltime', 'local_courseinsights'),
     'label_contentbreakdown'  => get_string('contentbreakdown', 'local_courseinsights'),
     'label_totalassignments'  => get_string('totalassignments', 'local_courseinsights'),
     'label_totalquizzes'      => get_string('totalquizzes', 'local_courseinsights'),
@@ -171,6 +209,7 @@ $templatecontext = [
     'label_col_student'                  => get_string('col_student', 'local_courseinsights'),
     'label_col_lastaccess'               => get_string('col_lastaccess', 'local_courseinsights'),
     'label_col_visits'                   => get_string('col_visits', 'local_courseinsights'),
+    'label_col_visits_help'              => get_string('col_visits_help', 'local_courseinsights'),
     'label_col_forumposts'               => get_string('col_forumposts', 'local_courseinsights'),
     'label_col_submissions'              => get_string('col_submissions', 'local_courseinsights'),
     'label_col_quizattempts'             => get_string('col_quizattempts', 'local_courseinsights'),
@@ -216,7 +255,7 @@ $templatecontext = [
 
 echo $OUTPUT->header();
 
-if (!$usesnapshot) {
+if (!$usesnapshot && empty($filters['cohortid'])) {
     echo $OUTPUT->notification(get_string('detailcachepending', 'local_courseinsights'), 'info');
 }
 
@@ -285,6 +324,7 @@ if (!$print) {
     echo html_writer::end_div();
     echo html_writer::end_div();
     echo html_writer::start_div('ci-page-main');
+    echo local_courseinsights_render_tabs('dashboard');
     echo html_writer::tag('button', '&#9776;', [
         'class'          => 'ci-sidebar-toggle',
         'id'             => 'ci-sidebar-toggle',
@@ -294,6 +334,12 @@ if (!$print) {
     ]);
 }
 
+if (!empty($filters['cohortid'])) {
+    $cohortname = \local_courseinsights\report_service::get_cohort_options()[$filters['cohortid']] ?? null;
+    if ($cohortname !== null) {
+        echo $OUTPUT->notification(get_string('cohortfilter_note', 'local_courseinsights', $cohortname), 'info');
+    }
+}
 echo $OUTPUT->render_from_template('local_courseinsights/course_detail', $templatecontext);
 
 if (!$print) {

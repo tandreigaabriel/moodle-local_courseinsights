@@ -28,7 +28,9 @@ require_once(__DIR__ . '/../../config.php');
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 $submitted = data_submitted();
 if (!$submitted || empty($submitted->action) || !confirm_sesskey($submitted->sesskey ?? '')) {
     throw new \moodle_exception('invalidsesskey');
@@ -55,6 +57,7 @@ if ($action === 'save') {
             'enddate'       => optional_param('enddate', '', PARAM_TEXT),
             'activitytype'  => optional_param('activitytype', 'all', PARAM_ALPHA),
             'studentstatus' => optional_param('studentstatus', 'active', PARAM_ALPHA),
+            'enrolmentstatus' => optional_param('enrolmentstatus', 'all', PARAM_ALPHA),
         ];
 
         // Replace existing preset with same name, otherwise append (cap at 10).

@@ -2,7 +2,9 @@
 Feature: Course Insights dashboard access and content
 
   Background:
-    Given the following "users" exist:
+    Given the following config values are set as admin:
+      | license_token | {"expires_at":4102444800} | local_courseinsights |
+    And the following "users" exist:
       | username | firstname | lastname | email          |
       | student1 | Student   | One      | s1@example.com |
     And the following "courses" exist:
@@ -39,3 +41,17 @@ Feature: Course Insights dashboard access and content
     And I visit "/local/courseinsights/index.php"
     When I follow "Detailed Report"
     Then I should not see "Access denied"
+
+  Scenario: Period completions and inactive column are visible
+    Given I log in as "admin"
+    When I visit "/local/courseinsights/index.php"
+    Then I should see "Completed in period"
+    When I follow "Detailed Report"
+    Then I should see "Inactive"
+
+  Scenario: Inactive-only course report hides active students
+    Given student "student1" recently accessed course "Web1to1"
+    And I log in as "admin"
+    When I open the inactive report for course "Web1to1"
+    Then I should see "Showing only students inactive"
+    And I should not see "Student One"

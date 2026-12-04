@@ -24,13 +24,21 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 
 $userid = optional_param('userid', 0, PARAM_INT);
+$filters = \local_courseinsights\report_service::get_filters_from_request();
+$courseid = $filters['courseid'];
+if ($courseid) {
+    require_capability('local/courseinsights:view', \context_course::instance($courseid));
+}
 
 $url = new moodle_url('/local/courseinsights/user_report.php', $userid ? ['userid' => $userid] : []);
 $PAGE->set_url($url);
@@ -49,10 +57,22 @@ if (
     die;
 }
 
+$allowed = \local_courseinsights\report_service::allowed_courseids($USER->id);
+
 // Build option list for the autocomplete — only the currently selected user, if any.
 $useroption = [];
 if ($userid > 0) {
     $selecteduser = $DB->get_record('user', ['id' => $userid, 'deleted' => 0, 'confirmed' => 1]);
+    if ($selecteduser && $allowed !== null) {
+        [$insql, $inparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'selectedcourse');
+        $enrolled = $DB->record_exists_sql("SELECT 1 FROM {user_enrolments} ue
+                  JOIN {enrol} e ON e.id = ue.enrolid
+                 WHERE ue.userid = :selecteduser AND e.courseid $insql", ['selecteduser' => $userid] + $inparams);
+        if (!$enrolled) {
+            $selecteduser = false;
+            $userid = 0;
+        }
+    }
     if ($selecteduser) {
         $useroption = [(int) $selecteduser->id => trim($selecteduser->firstname . ' ' . $selecteduser->lastname)];
     }
@@ -72,7 +92,7 @@ $selectedfullname = '';
 $userprogress = [];
 if ($userid > 0 && !empty($selecteduser)) {
     $selectedfullname = trim($selecteduser->firstname . ' ' . $selecteduser->lastname);
-    $userprogress = \local_courseinsights\report_service::get_user_progress($userid);
+    $userprogress = \local_courseinsights\report_service::get_user_progress($userid, $allowed);
 }
 
 $brandaccent  = (string) get_config('local_courseinsights', 'brandaccentcolor');
@@ -108,44 +128,14 @@ if ($validaccent) {
 echo html_writer::start_div('ci-page-layout ci-page-layout--nosidebar');
 echo html_writer::start_div('ci-page-main');
 
-echo html_writer::start_div('ci-page-tabs');
-echo html_writer::tag('a', get_string('tab_dashboard', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/index.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_sitekpis', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/site.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_userreport', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/user_report.php'))->out(false),
-    'class' => 'ci-tab ci-tab--active',
-]);
-if (has_capability('local/courseinsights:createintervention', $context)) {
-    echo html_writer::tag('a', get_string('tab_interventions', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/interventions.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
+echo local_courseinsights_render_tabs('userreport');
+
+if ($courseid) {
+    echo html_writer::link(
+        new moodle_url('/local/courseinsights/course_detail.php', $filters),
+        get_string('backtocourse', 'local_courseinsights')
+    );
 }
-if (has_capability('local/courseinsights:manage', $context)) {
-    echo html_writer::tag('a', get_string('tab_riskrules', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/risk_rules.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_taskstatus', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/admin_tasks.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_msgtemplates', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/message_templates.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_setupguide', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/help.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-echo html_writer::end_div();
 
 // Render the search form inside a card.
 echo html_writer::start_div('local-courseinsights-dashboard');

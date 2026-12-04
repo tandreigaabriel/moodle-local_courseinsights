@@ -31,7 +31,9 @@
  * @return void
  */
 function local_courseinsights_extend_navigation(global_navigation $nav): void {
-    if (!is_siteadmin() && has_capability('local/courseinsights:view', \core\context\system::instance())) {
+    global $USER;
+
+    if (!is_siteadmin() && \local_courseinsights\report_service::allowed_courseids($USER->id) !== []) {
         $node = navigation_node::create(
             get_string('pluginname', 'local_courseinsights'),
             new moodle_url('/local/courseinsights/index.php'),
@@ -55,9 +57,16 @@ function local_courseinsights_extend_navigation(global_navigation $nav): void {
  * @return string Rendered dashboard HTML.
  */
 function local_courseinsights_output_fragment_dashboard(array $args): string {
-    global $OUTPUT;
+    global $OUTPUT, $USER;
 
-    require_capability('local/courseinsights:view', \core\context\system::instance());
+    if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+        throw new required_capability_exception(
+            \core\context\system::instance(),
+            'local/courseinsights:view',
+            'nopermissions',
+            ''
+        );
+    }
     \local_courseinsights\license::require_active();
 
     $filters = [
@@ -122,7 +131,10 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
     $pagination = \local_courseinsights\report_service::get_pagination_context($page, $totalcount);
 
     $templatecontext = array_merge([
-        'hasexport'         => has_capability('local/courseinsights:export', $context),
+        'hasexport'         => \local_courseinsights\report_service::allowed_courseids(
+            $USER->id,
+            'local/courseinsights:export'
+        ) !== [],
         'exporturl'         => $exporturl->out(false),
         'exportlabel'       => get_string('exportcsv', 'local_courseinsights'),
         'haschart'          => !empty($records),
@@ -145,4 +157,42 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
     ], $stats, $pagination);
 
     return $OUTPUT->render_from_template('local_courseinsights/dashboard', $templatecontext);
+}
+
+/**
+ * Render navigation tabs available to the current user.
+ *
+ * @param string $active Active tab identifier.
+ * @return string HTML navigation.
+ */
+function local_courseinsights_render_tabs(string $active): string {
+    global $USER;
+    $context = context_system::instance();
+    $tabs = ['dashboard' => ['index.php', 'tab_dashboard']];
+    if (has_capability('local/courseinsights:view', $context)) {
+        $tabs['site'] = ['site.php', 'tab_sitekpis'];
+    }
+    $tabs['userreport'] = ['user_report.php', 'tab_userreport'];
+    if (\local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:createintervention') !== []) {
+        $tabs['interventions'] = ['interventions.php', 'tab_interventions'];
+    }
+    if (has_capability('local/courseinsights:manage', $context)) {
+        $tabs['riskrules'] = ['risk_rules.php', 'tab_riskrules'];
+    }
+    if (has_capability('local/courseinsights:manageinterventions', $context)) {
+        $tabs['interventionreports'] = ['intervention_reports.php', 'tab_interventionreports'];
+    }
+    if (has_capability('local/courseinsights:manage', $context)) {
+        $tabs['taskstatus'] = ['admin_tasks.php', 'tab_taskstatus'];
+        $tabs['msgtemplates'] = ['message_templates.php', 'tab_msgtemplates'];
+        $tabs['help'] = ['help.php', 'tab_setupguide'];
+    }
+    $html = html_writer::start_div('ci-page-tabs');
+    foreach ($tabs as $key => [$file, $label]) {
+        $html .= html_writer::tag('a', get_string($label, 'local_courseinsights'), [
+            'href' => (new moodle_url('/local/courseinsights/' . $file))->out(false),
+            'class' => 'ci-tab' . ($key === $active ? ' ci-tab--active' : ''),
+        ]);
+    }
+    return $html . html_writer::end_div();
 }

@@ -28,7 +28,7 @@ import {exception as notifyException} from 'core/notification';
 
 const SELECTORS = {
     AUTO_SUBMIT: 'select[name="cohortid"], select[name="categoryid"],' +
-        ' select[name="courseid"], select[name="activitytype"], select[name="studentstatus"]',
+        ' select[name="courseid"], select[name="activitytype"], select[name="studentstatus"], select[name="enrolmentstatus"]',
     DASHBOARD: '[data-region="local-courseinsights-dashboard"]',
     PAGE_BTN: '[data-ci-page]',
     DATE_PRESET: '.local-courseinsights-date-preset',
@@ -38,7 +38,7 @@ const SELECTORS = {
 const FILTER_FIELDS = [
     'cohortid', 'categoryid', 'courseid', 'startdate', 'enddate',
     'compare_startdate', 'compare_enddate',
-    'activitytype', 'studentstatus', 'usecache',
+    'activitytype', 'studentstatus', 'enrolmentstatus', 'usecache',
     'sortby', 'sortdir',
 ];
 

@@ -53,13 +53,16 @@ class search_courses extends external_api {
      * @return array
      */
     public static function execute(string $query): array {
-        global $DB;
+        global $DB, $USER;
 
         ['query' => $query] = self::validate_parameters(self::execute_parameters(), ['query' => $query]);
 
         $context = \core\context\system::instance();
         self::validate_context($context);
-        require_capability('local/courseinsights:view', $context);
+        $allowed = \local_courseinsights\report_service::allowed_courseids($USER->id);
+        if ($allowed === []) {
+            throw new \required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+        }
         \local_courseinsights\license::require_active();
 
         $query = trim($query);
@@ -68,14 +71,21 @@ class search_courses extends external_api {
         }
 
         $like = $DB->sql_like('fullname', ':query', false);
+        $params = ['siteid' => SITEID, 'query' => '%' . $DB->sql_like_escape($query) . '%'];
+        $scopesql = '';
+        if ($allowed !== null) {
+            [$insql, $inparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'ac');
+            $scopesql = " AND id $insql";
+            $params += $inparams;
+        }
         $records = $DB->get_records_sql(
             "SELECT id, fullname
                FROM {course}
               WHERE id <> :siteid
                 AND visible = 1
-                AND $like
+                AND $like $scopesql
               ORDER BY fullname ASC",
-            ['siteid' => SITEID, 'query' => '%' . $DB->sql_like_escape($query) . '%'],
+            $params,
             0,
             30
         );

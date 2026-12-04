@@ -24,11 +24,14 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 
 $url = new moodle_url('/local/courseinsights/index.php');
 
@@ -51,6 +54,9 @@ if (
 $PAGE->requires->js_call_amd('local_courseinsights/filter', 'init', [$context->id]);
 
 $filters = \local_courseinsights\report_service::get_filters_from_request();
+if (optional_param('cohortid', 0, PARAM_INT) !== 0 && $filters['cohortid'] === 0) {
+    \core\notification::info(get_string('cohortfilter_ignored', 'local_courseinsights'));
+}
 $page = max(0, optional_param('page', 0, PARAM_INT));
 
 // Load saved presets for this user.
@@ -200,7 +206,7 @@ $brandname = (string) get_config('local_courseinsights', 'brandname');
 $validaccent = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
 $templatecontext = array_merge([
-    'hasexport' => has_capability('local/courseinsights:export', $context),
+    'hasexport' => \local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:export') !== [],
     'exporturl' => $exporturl->out(false),
     'exportlabel' => get_string('exportcsv', 'local_courseinsights'),
     'exportxlsxurl' => $exportxlsxurl->out(false),
@@ -225,7 +231,7 @@ $templatecontext = array_merge([
     'hascoursecards' => !empty($records),
     'courseinsightslabel' => get_string('pluginname', 'local_courseinsights'),
     'completionratelabel' => get_string('completionrate', 'local_courseinsights'),
-    'coursecards' => \local_courseinsights\report_service::build_course_cards($records, $filters['activitytype']),
+    'coursecards' => \local_courseinsights\report_service::build_course_cards($records, $filters['activitytype'], $filters),
     'haspresets' => !empty($presetitems),
     'presets' => $presetitems,
     'presetsaveurl' => $presetsurl->out(false),
@@ -283,44 +289,7 @@ echo html_writer::tag(
     ]
 );
 
-echo html_writer::start_div('ci-page-tabs');
-echo html_writer::tag('a', get_string('tab_dashboard', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/index.php'))->out(false),
-    'class' => 'ci-tab ci-tab--active',
-]);
-echo html_writer::tag('a', get_string('tab_sitekpis', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/site.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_userreport', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/user_report.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-if (has_capability('local/courseinsights:createintervention', $context)) {
-    echo html_writer::tag('a', get_string('tab_interventions', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/interventions.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-if (has_capability('local/courseinsights:manage', $context)) {
-    echo html_writer::tag('a', get_string('tab_riskrules', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/risk_rules.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_taskstatus', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/admin_tasks.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_msgtemplates', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/message_templates.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_setupguide', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/help.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-echo html_writer::end_div();
+echo local_courseinsights_render_tabs('dashboard');
 
 echo html_writer::start_div('', ['data-region' => 'local-courseinsights-dashboard']);
 echo $OUTPUT->render_from_template('local_courseinsights/dashboard', $templatecontext);

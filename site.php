@@ -24,6 +24,7 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
@@ -52,24 +53,25 @@ $atriskdays = max(1, (int) get_config('local_courseinsights', 'studentinactivity
 $cached = \local_courseinsights\report_service::get_site_overview_snapshot($atriskdays);
 $snapshotmissing = $cached === null;
 
+$enrolmentstatus = optional_param('enrolmentstatus', 'all', PARAM_ALPHA);
+$statuslabels = [
+    'all' => get_string('enrolmentstatus_all', 'local_courseinsights'),
+    'active' => get_string('enrolmentstatus_active', 'local_courseinsights'),
+    'inactive' => get_string('enrolmentstatus_inactive', 'local_courseinsights'),
+];
+if (!isset($statuslabels[$enrolmentstatus])) {
+    $enrolmentstatus = 'all';
+}
 if ($snapshotmissing) {
-    $cached = [
-        'kpis' => [
-            'kpi_totalcourses' => 0,
-            'kpi_enrolments' => 0,
-            'kpi_coursecompletions' => 0,
-            'kpi_activitycompletions' => 0,
-            'kpi_newusers' => 0,
-            'kpi_activeusers' => 0,
-        ],
-        'topenrol' => [],
-        'topcompl' => [],
-        'monthlytrend' => [],
-    ];
+    $cached = \local_courseinsights\report_service::build_site_overview_payload($atriskdays, $enrolmentstatus);
+}
+$kpis = $cached['kpis'];
+$statusoptions = [];
+foreach ($statuslabels as $value => $label) {
+    $statusoptions[] = ['value' => $value, 'label' => $label, 'selected' => $value === $enrolmentstatus];
 }
 
-$kpis         = $cached['kpis'];
-$topenrol     = $cached['topenrol'];
+$topenrol = $cached['topenrol'][$enrolmentstatus];
 $topcompl     = $cached['topcompl'];
 $monthlytrend = $cached['monthlytrend'];
 $atrisk       = $snapshotmissing ? [] : \local_courseinsights\report_service::get_atrisk_students_from_snapshot($atriskdays, 25);
@@ -120,16 +122,26 @@ $brandname    = (string) get_config('local_courseinsights', 'brandname');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
 $templatecontext = array_merge($kpis, [
+    'sitewide_figures_help' => \local_courseinsights\report_service::allowed_courseids(
+        (int) $USER->id,
+        'moodle/course:viewhiddencourses'
+    ) === null
+        ? get_string('sitewide_figures_help', 'local_courseinsights') : '',
     'label_kpi_totalcourses'        => get_string('kpi_totalcourses', 'local_courseinsights'),
-    'label_kpi_enrolments'          => get_string('kpi_enrolments', 'local_courseinsights'),
+    'label_kpi_enrolments_active'   => get_string('kpi_enrolments_active', 'local_courseinsights'),
+    'label_kpi_enrolments_inactive' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),
     'label_kpi_coursecompletions'   => get_string('kpi_coursecompletions', 'local_courseinsights'),
     'label_kpi_activitycompletions' => get_string('kpi_activitycompletions', 'local_courseinsights'),
     'label_kpi_newusers'            => get_string('kpi_newusers', 'local_courseinsights'),
     'label_kpi_activeusers'         => get_string('kpi_activeusers', 'local_courseinsights'),
-    'top10_enrolment_label'         => get_string('top10_enrolment', 'local_courseinsights'),
+    'top10_enrolment_label'         => get_string('top10_enrolment', 'local_courseinsights')
+        . ' — ' . $statuslabels[$enrolmentstatus],
+    'enrolment_status_options'      => $statusoptions,
+    'enrolment_status_label'        => get_string('enrolmentstatus', 'local_courseinsights'),
+    'site_url'                      => (new moodle_url('/local/courseinsights/site.php'))->out(false),
     'top10_completion_label'        => get_string('top10_completion', 'local_courseinsights'),
     'top10_col_course'              => get_string('course', 'local_courseinsights'),
-    'top10_col_value'               => get_string('enrolledstudents', 'local_courseinsights'),
+    'top10_col_value'               => get_string('students_status', 'local_courseinsights', $statuslabels[$enrolmentstatus]),
     'top10_col_pct'                 => get_string('completionrate', 'local_courseinsights'),
     'top_enrolments'                => $topenrol,
     'top_completions'               => $topcompl,
@@ -171,44 +183,7 @@ if ($validaccent) {
 echo html_writer::start_div('ci-page-layout ci-page-layout--nosidebar');
 echo html_writer::start_div('ci-page-main');
 
-echo html_writer::start_div('ci-page-tabs');
-echo html_writer::tag('a', get_string('tab_dashboard', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/index.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_sitekpis', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/site.php'))->out(false),
-    'class' => 'ci-tab ci-tab--active',
-]);
-echo html_writer::tag('a', get_string('tab_userreport', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/user_report.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-if ($cancreateintervention) {
-    echo html_writer::tag('a', get_string('tab_interventions', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/interventions.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-if ($canmanage) {
-    echo html_writer::tag('a', get_string('tab_riskrules', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/risk_rules.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_taskstatus', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/admin_tasks.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_msgtemplates', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/message_templates.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_setupguide', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/help.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-echo html_writer::end_div();
+echo local_courseinsights_render_tabs('site');
 
 if ($snapshotmissing) {
     echo $OUTPUT->notification(get_string('sitecachepending', 'local_courseinsights'), 'info');

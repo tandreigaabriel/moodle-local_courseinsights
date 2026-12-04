@@ -26,6 +26,11 @@
 defined('MOODLE_INTERNAL') || die();
 
 $definitions = [
+    'dashboard' => [
+        'mode' => cache_store::MODE_APPLICATION,
+        'ttl' => 300,
+        'simplekeys' => true,
+    ],
     'dropdown_options' => [
         'mode'       => cache_store::MODE_APPLICATION,
         'ttl'        => 300,
