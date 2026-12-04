@@ -146,7 +146,7 @@
                     </div>
                     <div class="ci-course-card__badges">
                         {{#ishidden}}<span class="ci-badge">{{#str}} badge_hidden, local_courseinsights {{/str}}</span>{{/ishidden}}
-                        <span class="ci-health-badge {{healthgradeclass}}" title="{{healthscoretooltip}}" aria-label="{{healtharia}}">{{healthgrade}} · {{healthlabel}}</span>
+                        <span class="ci-health-badge {{healthgradeclass}}" role="img" title="{{healthscoretooltip}}" aria-label="{{healtharia}}">{{healthgrade}} · {{healthlabel}}</span>
                         <span class="ci-badge {{#isactive}}ci-badge--active{{/isactive}}{{^isactive}}ci-badge--inactive{{/isactive}}">{{statuslabel}}</span>
                     </div>
                 </div>

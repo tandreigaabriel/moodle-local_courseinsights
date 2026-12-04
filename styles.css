@@ -1986,6 +1986,20 @@
 @media (min-width: 992px) {
     .local-courseinsights-site .ci-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+/* Screen-reader-only text. Boost on Moodle 4.5 (Bootstrap 4) ships .sr-only and Moodle 5 (Bootstrap 5)
+   ships .visually-hidden; the plugin defines its own class so it works on both. */
+.ci-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 /* Enrolment status filter above the top-10 table: same look as the export buttons, not browser defaults. */
 .ci-top10-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: var(--ci-space-2); }
 .ci-top10-form label { margin: 0; font-size: 0.8125rem; color: var(--ci-on-muted); }

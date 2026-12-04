@@ -198,21 +198,12 @@ if ($hascompare) {
     $deltaattempts    = $mkdelta($stats['statattempts'], $cmpstats['statattempts']);
 }
 
-$kpitiles = [
-    ['label' => get_string('stat_courses', 'local_courseinsights'), 'value' => (string) $totalcount,
-        'variant' => 'primary', 'icon' => 'i/course'],
-    ['label' => get_string('stat_students', 'local_courseinsights'), 'value' => (string) $stats['statenrolled'],
-        'icon' => 'i/user'],
-];
-foreach (['submissions' => $deltasubmissions, 'attempts' => $deltaattempts] as $key => $delta) {
-    if (!empty($stats['showstat' . $key])) {
-        if ($delta !== null) {
-            $delta['text'] = $delta['comparetext'];
-        }
-        $kpitiles[] = ['label' => get_string('stat_' . $key, 'local_courseinsights'),
-            'value' => (string) $stats['stat' . $key], 'icon' => 'i/grades', 'delta' => $delta];
-    }
-}
+$kpitiles = \local_courseinsights\report_service::build_kpi_tiles(
+    $totalcount,
+    $stats,
+    $deltasubmissions,
+    $deltaattempts
+);
 
 $pagination = \local_courseinsights\report_service::get_pagination_context($page, $totalcount);
 
@@ -236,11 +227,6 @@ $templatecontext = array_merge([
     'headers' => $headers,
     'rows' => $rows,
     'kpis' => $kpitiles,
-    'totalcourses' => $totalcount,
-    'label_statcourses' => get_string('stat_courses', 'local_courseinsights'),
-    'label_statenrolled' => get_string('stat_students', 'local_courseinsights'),
-    'label_statsubmissions' => get_string('stat_submissions', 'local_courseinsights'),
-    'label_statattempts' => get_string('stat_attempts', 'local_courseinsights'),
     'hascompare'       => $hascompare,
     'deltasubmissions' => $deltasubmissions,
     'deltaattempts'    => $deltaattempts,

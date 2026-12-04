@@ -182,16 +182,21 @@ const initSidebarToggle = () => {
         return;
     }
 
-    const setSidebar = (collapsed) => {
+    // Apply only changes the DOM; the preference is stored only on an explicit click,
+    // so the mobile default (collapsed) never becomes a saved desktop preference.
+    const applySidebar = (collapsed) => {
         sidebar.classList.toggle('ci-sidebar--closed', collapsed);
         toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    };
+    const setSidebar = (collapsed) => {
+        applySidebar(collapsed);
         try { localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0'); } catch (_e) {}
     };
 
     let saved = null;
     try { saved = localStorage.getItem(SIDEBAR_KEY); } catch (_e) {}
     if (saved === '1' || (saved === null && window.matchMedia('(max-width: 767.98px)').matches)) {
-        setSidebar(true);
+        applySidebar(true);
     }
 
     toggleBtn.addEventListener('click', () => setSidebar(!sidebar.classList.contains('ci-sidebar--closed')));

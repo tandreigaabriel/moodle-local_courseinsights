@@ -45,9 +45,9 @@
     {{#delta}}
         <span class="ci-kpi__delta">
             <span>{{text}}</span>
-            {{#isup}}<span class="ci-kpi__delta--up"><span aria-hidden="true">&#9650;</span><span class="visually-hidden">{{#str}} delta_up, local_courseinsights {{/str}}</span> {{pct}}%</span>{{/isup}}
-            {{#isdown}}<span class="ci-kpi__delta--down"><span aria-hidden="true">&#9660;</span><span class="visually-hidden">{{#str}} delta_down, local_courseinsights {{/str}}</span> {{pct}}%</span>{{/isdown}}
-            {{#isneutral}}<span aria-hidden="true">&mdash;</span><span class="visually-hidden">{{#str}} delta_flat, local_courseinsights {{/str}}</span>{{/isneutral}}
+            {{#isup}}<span class="ci-kpi__delta--up"><span aria-hidden="true">&#9650;</span><span class="ci-sr-only">{{#str}} delta_up, local_courseinsights {{/str}}</span> {{pct}}%</span>{{/isup}}
+            {{#isdown}}<span class="ci-kpi__delta--down"><span aria-hidden="true">&#9660;</span><span class="ci-sr-only">{{#str}} delta_down, local_courseinsights {{/str}}</span> {{pct}}%</span>{{/isdown}}
+            {{#isneutral}}<span aria-hidden="true">&mdash;</span><span class="ci-sr-only">{{#str}} delta_flat, local_courseinsights {{/str}}</span>{{/isneutral}}
         </span>
     {{/delta}}
     {{#url}}<a href="{{url}}">{{urllabel}}</a>{{/url}}

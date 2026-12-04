@@ -900,4 +900,71 @@ final class report_service_test extends \advanced_testcase {
         $result = \local_courseinsights\report_service::get_top_courses_by_completion(3);
         $this->assertLessThanOrEqual(3, count($result));
     }
+
+    /**
+     * KPI tiles are built once for index.php and the AJAX fragment; a delta against an empty
+     * comparison period is dropped instead of being shown as "No change".
+     *
+     * @covers \local_courseinsights\report_service::build_kpi_tiles
+     */
+    public function test_build_kpi_tiles_shared_and_drops_empty_comparison(): void {
+        $stats = [
+            'statcourses' => 3, 'statenrolled' => 12, 'statsubmissions' => 40, 'statattempts' => 7,
+            'showstatsubmissions' => true, 'showstatattempts' => true,
+        ];
+        $withdata = ['hasdelta' => true, 'comparevalue' => 10, 'comparetext' => 'vs previous 10',
+            'pct' => 300, 'isup' => true, 'isdown' => false, 'isneutral' => false];
+        $nodata = ['hasdelta' => false, 'comparevalue' => 0, 'comparetext' => 'vs previous 0',
+            'pct' => 0, 'isup' => false, 'isdown' => false, 'isneutral' => true];
+
+        $tiles = report_service::build_kpi_tiles(25, $stats, $withdata, $nodata);
+        $this->assertCount(4, $tiles);
+        $this->assertSame('25', $tiles[0]['value']);
+        $this->assertSame('primary', $tiles[0]['variant']);
+        $this->assertSame('12', $tiles[1]['value']);
+        $this->assertSame('40', $tiles[2]['value']);
+        $this->assertSame('vs previous 10', $tiles[2]['delta']['text']);
+        $this->assertTrue($tiles[2]['delta']['isup']);
+        $this->assertSame('7', $tiles[3]['value']);
+        $this->assertNull($tiles[3]['delta'], 'A comparison period with 0 attempts must not claim "No change".');
+
+        // The fragment path passes no deltas and only the tiles allowed by the activity type.
+        $stats['showstatattempts'] = false;
+        $tiles = report_service::build_kpi_tiles(25, $stats);
+        $this->assertCount(3, $tiles);
+        $this->assertNull($tiles[2]['delta']);
+    }
+
+    /**
+     * Singular/plural teacher label follows the number of teachers, not a comma in a name.
+     *
+     * @covers \local_courseinsights\report_service::build_course_cards
+     */
+    public function test_course_card_teacher_label_uses_count_not_comma(): void {
+        set_config('fullnamedisplay', 'lastname, firstname');
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_user(['firstname' => 'Ana', 'lastname' => 'Popescu']);
+        $generator->enrol_user($teacher->id, $course->id, 'editingteacher');
+        $this->setAdminUser();
+
+        $records = report_service::get_course_overview([
+            'courseid' => $course->id, 'categoryid' => 0, 'cohortid' => 0, 'activitytype' => 'all',
+            'startdate' => '', 'enddate' => '', 'sort' => 'fullname', 'dir' => 'ASC', 'usecache' => 0,
+        ], 0);
+        $this->assertNotEmpty($records);
+        $record = reset($records);
+        $this->assertSame(1, $record->teachercount);
+        $this->assertStringContainsString(',', (string) $record->teachers);
+
+        $cards = report_service::build_course_cards(array_values($records), 'all');
+        $this->assertStringStartsWith(
+            get_string('card_subtitle_teacher', 'local_courseinsights', ''),
+            $cards[0]['teacherline']
+        );
+        $this->assertStringNotContainsString(
+            rtrim(get_string('card_subtitle_teachers', 'local_courseinsights', '')),
+            $cards[0]['teacherline']
+        );
+    }
 }

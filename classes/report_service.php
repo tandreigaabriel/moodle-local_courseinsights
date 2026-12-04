@@ -271,6 +271,47 @@ class report_service {
     }
 
     /**
+     * Builds the KPI tile rows for the dashboard header, shared by index.php and
+     * the AJAX fragment so both render the same tiles.
+     *
+     * A delta is dropped when the comparison period had no data (hasdelta false):
+     * a change from 0 cannot be expressed as a percentage, so no "No change" claim is made.
+     *
+     * @param int $totalcount Total matching courses (not just the current page).
+     * @param array $stats Output of get_stats().
+     * @param array|null $deltasubmissions Delta for submissions (keys hasdelta, comparetext, pct, isup, isdown, isneutral) or null.
+     * @param array|null $deltaattempts Delta for attempts, same shape, or null.
+     * @return array Tiles with label, value, variant, icon and optional delta.
+     */
+    public static function build_kpi_tiles(
+        int $totalcount,
+        array $stats,
+        ?array $deltasubmissions = null,
+        ?array $deltaattempts = null
+    ): array {
+        $tiles = [
+            ['label' => get_string('stat_courses', 'local_courseinsights'), 'value' => (string) $totalcount,
+                'variant' => 'primary', 'icon' => 'i/course'],
+            ['label' => get_string('stat_students', 'local_courseinsights'), 'value' => (string) $stats['statenrolled'],
+                'icon' => 'i/user'],
+        ];
+        foreach (['submissions' => $deltasubmissions, 'attempts' => $deltaattempts] as $key => $delta) {
+            if (empty($stats['showstat' . $key])) {
+                continue;
+            }
+            if ($delta !== null && empty($delta['hasdelta'])) {
+                $delta = null;
+            }
+            if ($delta !== null) {
+                $delta['text'] = $delta['comparetext'];
+            }
+            $tiles[] = ['label' => get_string('stat_' . $key, 'local_courseinsights'),
+                'value' => (string) $stats['stat' . $key], 'icon' => 'i/grades', 'delta' => $delta];
+        }
+        return $tiles;
+    }
+
+    /**
      * Returns the raw value of a report column from a report record, for
      * display or export formatting by the caller.
      *
@@ -951,6 +992,7 @@ class report_service {
             $record->teachers = !empty($teachers[$courseid])
                 ? implode(', ', array_values($teachers[$courseid]))
                 : null;
+            $record->teachercount = count($teachers[$courseid] ?? []);
         }
 
         return $records;
@@ -2176,7 +2218,7 @@ class report_service {
                     'label' => get_string('health_' . strtolower($health['healthgrade']), 'local_courseinsights'),
                 ]),
                 'teacherline'           => get_string(
-                    str_contains((string)($record->teachers ?? ''), ',') ? 'card_subtitle_teachers' : 'card_subtitle_teacher',
+                    ((int)($record->teachercount ?? 0)) > 1 ? 'card_subtitle_teachers' : 'card_subtitle_teacher',
                     'local_courseinsights',
                     (string)($record->teachers ?? '-')
                 ),
