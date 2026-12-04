@@ -100,6 +100,7 @@ class report_service {
         'kpi_enrolments_active' => ['all'],
         'kpi_enrolments_inactive' => ['all'],
         'completionrate' => ['all', 'assign', 'quiz', 'exam', 'mini'],
+        'completedinperiod' => ['all', 'assign', 'quiz', 'exam', 'mini'],
         'teachers' => ['all', 'assign', 'quiz', 'exam', 'mini'],
         'assignments' => ['all', 'assign'],
         'submittedassignments' => ['all', 'assign'],
@@ -180,6 +181,7 @@ class report_service {
         return [
             'cohortid'      => optional_param('cohortid', 0, PARAM_INT),
             'courseid'      => optional_param('courseid', 0, PARAM_INT),
+            'inactiveonly'  => optional_param('inactiveonly', 0, PARAM_BOOL),
             'categoryid'    => optional_param('categoryid', 0, PARAM_INT),
             'startdate'          => optional_param('startdate', '', PARAM_TEXT),
             'enddate'            => optional_param('enddate', '', PARAM_TEXT),
@@ -480,6 +482,15 @@ class report_service {
         [$startts, $endts] = self::get_date_range_timestamps($startdate, $enddate);
 
         // Each occurrence of a date filter in the SQL needs its own unique param name.
+        $completiondatesql = '';
+        if ($startts > 0) {
+            $completiondatesql .= ' AND cc.timecompleted >= :compstart';
+            $params['compstart'] = $startts;
+        }
+        if ($endts > 0) {
+            $completiondatesql .= ' AND cc.timecompleted <= :compend';
+            $params['compend'] = $endts;
+        }
         $submissiondatesql = '';
         $attemptdatesql1   = '';
         $attemptdatesql2   = '';
@@ -624,6 +635,7 @@ class report_service {
                 COALESCE(enr.kpi_enrolments_active, 0) AS kpi_enrolments_active,
                 COALESCE(enr.kpi_enrolments_inactive, 0) AS kpi_enrolments_inactive,
                 comp.completionrate,
+                COALESCE(comp.completedinperiod, 0) AS completedinperiod,
                 COALESCE(asgn.assignments, 0)           AS assignments,
                 COALESCE(sub.submittedassignments, 0)   AS submittedassignments,
                 COALESCE(qz.quizzes, 0)                 AS quizzes,
@@ -663,7 +675,9 @@ class report_service {
                            * 100.0
                            / NULLIF(COUNT(DISTINCT ue.userid), 0),
                            1
-                       ) AS completionrate
+                       ) AS completionrate,
+                       COUNT(DISTINCT CASE WHEN cc.timecompleted IS NOT NULL AND cc.timecompleted > 0
+                           {$completiondatesql} THEN ue.userid END) AS completedinperiod
                   FROM {enrol} e
                   JOIN {user_enrolments} ue ON ue.enrolid = e.id
                   JOIN {user} u ON u.id = ue.userid
@@ -2021,9 +2035,18 @@ class report_service {
      *
      * @param int $courseid Course identifier.
      * @param string $enrolmentstatus Enrolment status filter.
+     * @param int $cohortid Cohort ID, or zero for all users.
+     * @param string $startdate Start date.
+     * @param string $enddate End date.
      * @return \stdClass|null
      */
-    public static function get_course_detail(int $courseid, string $enrolmentstatus = 'all'): ?\stdClass {
+    public static function get_course_detail(
+        int $courseid,
+        string $enrolmentstatus = 'all',
+        int $cohortid = 0,
+        string $startdate = '',
+        string $enddate = ''
+    ): ?\stdClass {
         global $DB;
 
         if ($courseid <= 0) {
@@ -2045,6 +2068,11 @@ class report_service {
             'dctx4'      => CONTEXT_COURSE,
         ], $rp1, $rp2, $rp3, $rp4);
 
+        $cohortconditions = [];
+        foreach (['u', 'u', 'u', 'u', 'lu'] as $i => $alias) {
+            [$cohortconditions[$i], $cohortparams] = self::cohort_population_sql($cohortid, $alias, 'c.id', 'detailcohort' . $i);
+            $params += $cohortparams;
+        }
         $detailenrolmentsql = self::enrolment_sql($enrolmentstatus);
         $sql = "
             SELECT
@@ -2062,6 +2090,7 @@ class report_service {
                        AND {$detailenrolmentsql}
                        AND u.deleted = 0
                        AND u.suspended = 0
+                       {$cohortconditions[0]}
                 ) AS enrolledstudents,
 
                 (
@@ -2082,6 +2111,7 @@ class report_service {
                        AND ue.status = 0
                        AND u.deleted = 0
                        AND u.suspended = 0
+                       {$cohortconditions[1]}
                 ) AS completionrate,
 
                 (
@@ -2096,6 +2126,7 @@ class report_service {
                        AND s.status = 'submitted'
                        AND u.deleted = 0
                        AND u.suspended = 0
+                       {$cohortconditions[2]}
                 ) AS submittedassignments,
 
                 (
@@ -2109,6 +2140,7 @@ class report_service {
                        AND qa.state = 'finished'
                        AND u.deleted = 0
                        AND u.suspended = 0
+                       {$cohortconditions[3]}
                 ) AS quizattempts,
 
                 (SELECT COUNT(*) FROM {assign} a WHERE a.course = c.id) AS assignments,
@@ -2118,7 +2150,8 @@ class report_service {
                 (
                     SELECT MAX(la.timeaccess)
                       FROM {user_lastaccess} la
-                     WHERE la.courseid = c.id
+                      JOIN {user} lu ON lu.id = la.userid
+                     WHERE la.courseid = c.id {$cohortconditions[4]}
                 ) AS lastactivity,
 
                 NULL AS teachers
@@ -2134,6 +2167,11 @@ class report_service {
             return null;
         }
 
+        $overview = self::get_course_overview([
+            'courseid' => $courseid, 'cohortid' => $cohortid, 'enrolmentstatus' => $enrolmentstatus,
+            'startdate' => $startdate, 'enddate' => $enddate,
+        ], 0, 0);
+        $record->completedinperiod = (int) ($overview[$courseid]->completedinperiod ?? 0);
         $records = self::attach_teacher_names([(int) $record->id => $record]);
         return reset($records) ?: null;
     }
@@ -2149,40 +2187,45 @@ class report_service {
      * Returns an empty array when no grade data exists.
      *
      * @param int $courseid
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array  Each element: {label, count, pct, heightpct}
      */
-    public static function get_grade_distribution(int $courseid): array {
+    public static function get_grade_distribution(int $courseid, int $cohortid = 0): array {
         global $DB;
 
+        [$qfilter, $qp] = self::cohort_population_sql($cohortid, 'qu', 'q.course', 'gradecohortq');
+        [$afilter, $ap] = self::cohort_population_sql($cohortid, 'au', 'a.course', 'gradecohorta');
         $buckets = array_fill(0, 10, 0);
 
         // Final quiz grades (one row per user per quiz).
-        $quizgrades = $DB->get_records_sql('
+        $quizgrades = $DB->get_records_sql("
             SELECT qg.id, qg.grade, q.grade AS maxgrade
               FROM {quiz_grades} qg
               JOIN {quiz} q ON q.id = qg.quiz
+              JOIN {user} qu ON qu.id = qg.userid
              WHERE q.course   = :cid1
                AND q.grade    > 0
                AND qg.grade   IS NOT NULL
-               AND qg.grade   >= 0
-        ', ['cid1' => $courseid]);
+               AND qg.grade   >= 0 {$qfilter}
+        ", ['cid1' => $courseid] + $qp);
 
         // Latest assignment grade per user per assignment.
-        $assigngrades = $DB->get_records_sql('
+        $assigngrades = $DB->get_records_sql("
             SELECT ag.id, ag.grade, a.grade AS maxgrade
               FROM {assign_grades} ag
               JOIN {assign} a ON a.id = ag.assignment
+              JOIN {user} au ON au.id = ag.userid
              WHERE a.course           = :cid2
                AND a.grade            > 0
                AND ag.grade           IS NOT NULL
-               AND ag.grade           >= 0
+               AND ag.grade           >= 0 {$afilter}
                AND ag.attemptnumber   = (
                    SELECT MAX(ag2.attemptnumber)
                      FROM {assign_grades} ag2
                     WHERE ag2.assignment = ag.assignment
                       AND ag2.userid     = ag.userid
                )
-        ', ['cid2' => $courseid]);
+        ", ['cid2' => $courseid] + $ap);
 
         $all = array_merge(array_values($quizgrades), array_values($assigngrades));
 
@@ -2235,9 +2278,10 @@ class report_service {
      * for role check avoids duplicates from multiple role assignments).
      *
      * @param int $courseid
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array Each element: {fullname, lastaccess, hasnoaccess, visits, forumposts, submissions, quizattempts}
      */
-    public static function get_student_activity_table(int $courseid): array {
+    public static function get_student_activity_table(int $courseid, int $cohortid = 0): array {
         global $DB;
 
         $roleidsraw = get_config('local_courseinsights', 'studentroleids') ?: '5,11,25';
@@ -2260,6 +2304,8 @@ class report_service {
             'forum_course' => $courseid,
         ], $roleparams);
 
+        [$cohortsql, $cohortparams] = self::cohort_population_sql($cohortid, 'u', 'e.courseid', 'tablecohort');
+        $params += $cohortparams;
         $rows = $DB->get_records_sql("
             SELECT u.id,
                    u.firstname,
@@ -2309,7 +2355,7 @@ class report_service {
                          ) forumcount ON forumcount.userid = u.id
              WHERE u.deleted   = 0
                AND u.suspended = 0
-               AND ue.status   = 0
+               AND ue.status   = 0 {$cohortsql}
                AND EXISTS (
                        SELECT 1
                          FROM {role_assignments} ra
@@ -2327,8 +2373,11 @@ class report_service {
         }
 
         $result = [];
+        $days = (int) get_config('local_courseinsights', 'inactivitydays');
+        $days = $days > 0 ? $days : 14;
         foreach ($rows as $row) {
             $result[] = [
+                'inactive' => empty($row->lastaccess) || (int) $row->lastaccess <= time() - $days * DAYSECS,
                 'userid'       => (int) $row->id,
                 'fullname'     => fullname($row),
                 'lastaccess'   => !empty($row->lastaccess)
@@ -2353,11 +2402,14 @@ class report_service {
      * no pass mark has been configured for a quiz.
      *
      * @param int $courseid
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array Each element: {quizname, attempts, avgpct, minpct, maxpct, passrate}, or [].
      */
-    public static function get_quiz_score_breakdown(int $courseid): array {
+    public static function get_quiz_score_breakdown(int $courseid, int $cohortid = 0): array {
         global $DB;
 
+        [$cohortsql, $cp] = self::cohort_population_sql($cohortid, 'qu', 'q.course', 'quizcohort');
+        [$passsql, $pp] = self::cohort_population_sql($cohortid, 'pu', 'q.course', 'passcohort');
         $rows = $DB->get_records_sql("
             SELECT q.id,
                    q.name,
@@ -2373,20 +2425,22 @@ class report_service {
                        AND gi.itemtype     = 'mod')                     AS gradepass,
                    (SELECT COUNT(qg2.userid)
                       FROM {quiz_grades} qg2
+                      JOIN {user} pu ON pu.id = qg2.userid
                       JOIN {grade_items} gi2
                         ON gi2.itemmodule   = 'quiz'
                        AND gi2.iteminstance = q.id
                        AND gi2.itemtype     = 'mod'
                      WHERE qg2.quiz        = q.id
                        AND gi2.gradepass   > 0
-                       AND qg2.grade       >= gi2.gradepass)            AS passcount
+                       AND qg2.grade       >= gi2.gradepass {$passsql})            AS passcount
               FROM {quiz} q
               JOIN {quiz_grades} qg ON qg.quiz = q.id
+              JOIN {user} qu ON qu.id = qg.userid
              WHERE q.course = :courseid
-               AND q.grade  > 0
+               AND q.grade  > 0 {$cohortsql}
              GROUP BY q.id, q.name, q.grade
              ORDER BY q.name ASC
-        ", ['courseid' => $courseid]);
+        ", ['courseid' => $courseid] + $cp + $pp);
 
         if (empty($rows)) {
             return [];
@@ -2427,24 +2481,27 @@ class report_service {
      * per day using timemodified as the submission date.
      *
      * @param int $courseid
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array Each element: {label, count, heightpct, showlabel, tooltip}, or [] if no data.
      */
-    public static function get_submission_timeline(int $courseid): array {
+    public static function get_submission_timeline(int $courseid, int $cohortid = 0): array {
         global $DB;
 
         $today = mktime(0, 0, 0);
         $since = $today - 29 * DAYSECS; // 30 days including today.
 
+        [$cohortsql, $cp] = self::cohort_population_sql($cohortid, 'su', 'a.course', 'timelinecohort');
         $rows = $DB->get_recordset_sql("
             SELECT asub.timemodified
               FROM {assign_submission} asub
               JOIN {assign} a ON a.id = asub.assignment
+              JOIN {user} su ON su.id = asub.userid
              WHERE a.course          = :courseid
                AND asub.status       = 'submitted'
-               AND asub.latest       = 1
+               AND asub.latest       = 1 {$cohortsql}
                AND asub.timemodified >= :since
              ORDER BY asub.timemodified ASC
-        ", ['courseid' => $courseid, 'since' => $since]);
+        ", ['courseid' => $courseid, 'since' => $since] + $cp);
 
         $lookup = [];
         foreach ($rows as $row) {
@@ -2493,9 +2550,10 @@ class report_service {
      * Reads bounded log rows and groups them in PHP so the query remains portable.
      *
      * @param int $courseid The course ID.
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array Heatmap data as weekly groups, or empty array if no log data exists.
      */
-    public static function get_engagement_heatmap(int $courseid): array {
+    public static function get_engagement_heatmap(int $courseid, int $cohortid = 0): array {
         global $DB;
 
         $today     = mktime(0, 0, 0);
@@ -2503,16 +2561,34 @@ class report_service {
         $weekstart = $today - ($dow - 1) * DAYSECS;
         $startday  = $weekstart - 51 * 7 * DAYSECS; // 52 weeks total.
 
-        // Read pre-aggregated daily counts from the rollup table — no logstore access here.
+        // The rollup has no user dimension, so cohort filtering requires individual log events.
         $startbucket = (int) ($startday / 86400);
 
-        $rows = $DB->get_records_sql(
-            'SELECT logdate, event_count
-               FROM {local_courseinsights_log_rollup}
-              WHERE courseid = :courseid
-                AND logdate >= :since',
-            ['courseid' => $courseid, 'since' => $startbucket]
-        );
+        if ($cohortid > 0) {
+            [$cohortsql, $cp] = self::cohort_population_sql($cohortid, 'hu', 'l.courseid', 'heatcohort');
+            $events = $DB->get_recordset_sql(
+                "SELECT l.timecreated FROM {logstore_standard_log} l
+                   JOIN {user} hu ON hu.id = l.userid
+                  WHERE l.courseid = :courseid AND l.timecreated >= :since {$cohortsql}",
+                ['courseid' => $courseid, 'since' => $startbucket * 86400] + $cp
+            );
+            $counts = [];
+            foreach ($events as $event) {
+                $bucket = (int) floor($event->timecreated / 86400);
+                $counts[$bucket] = ($counts[$bucket] ?? 0) + 1;
+            }
+            $events->close();
+            $rows = [];
+            foreach ($counts as $bucket => $count) {
+                $rows[] = (object)['logdate' => $bucket, 'event_count' => $count];
+            }
+        } else {
+            $rows = $DB->get_records_sql(
+                'SELECT logdate, event_count FROM {local_courseinsights_log_rollup}
+                  WHERE courseid = :courseid AND logdate >= :since',
+                ['courseid' => $courseid, 'since' => $startbucket]
+            );
+        }
 
         $lookup = [];
         foreach ($rows as $row) {
@@ -2574,9 +2650,10 @@ class report_service {
      * Returns 30-day vs previous-30-day trend data for a single course.
      *
      * @param int $courseid
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array Flat array of trend_* keys ready to merge into template context.
      */
-    public static function get_course_trend(int $courseid): array {
+    public static function get_course_trend(int $courseid, int $cohortid = 0): array {
         global $DB;
 
         $now       = time();
@@ -2584,24 +2661,27 @@ class report_service {
         $prevstart = $now - 60 * DAYSECS;
         $prevend   = $currstart;
 
-        $sql = "SELECT COUNT(DISTINCT userid) FROM {logstore_standard_log}
-                 WHERE courseid = :cid AND timecreated >= :ts AND timecreated < :te AND userid > 0";
-        $activecurr = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $currstart, 'te' => $now]);
-        $activeprev = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $prevstart, 'te' => $prevend]);
+        [$lsql, $lp] = self::cohort_population_sql($cohortid, 'lu', 'l.courseid', 'trendlog');
+        [$ssql, $sp] = self::cohort_population_sql($cohortid, 'su', 'a.course', 'trendsub');
+        [$qsql, $qp] = self::cohort_population_sql($cohortid, 'qu', 'q.course', 'trendquiz');
+        $sql = "SELECT COUNT(DISTINCT l.userid) FROM {logstore_standard_log} l JOIN {user} lu ON lu.id = l.userid
+                 WHERE l.courseid = :cid AND l.timecreated >= :ts AND l.timecreated < :te AND l.userid > 0 {$lsql}";
+        $activecurr = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $currstart, 'te' => $now] + $lp);
+        $activeprev = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $prevstart, 'te' => $prevend] + $lp);
 
         $sql = "SELECT COUNT(*) FROM {assign_submission} s
-                  JOIN {assign} a ON a.id = s.assignment
+                  JOIN {assign} a ON a.id = s.assignment JOIN {user} su ON su.id = s.userid
                  WHERE a.course = :cid AND s.status = 'submitted'
-                   AND s.timemodified >= :ts AND s.timemodified < :te";
-        $subcurr = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $currstart, 'te' => $now]);
-        $subprev = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $prevstart, 'te' => $prevend]);
+                   AND s.timemodified >= :ts AND s.timemodified < :te {$ssql}";
+        $subcurr = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $currstart, 'te' => $now] + $sp);
+        $subprev = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $prevstart, 'te' => $prevend] + $sp);
 
         $sql = "SELECT COUNT(*) FROM {quiz_attempts} qa
-                  JOIN {quiz} q ON q.id = qa.quiz
+                  JOIN {quiz} q ON q.id = qa.quiz JOIN {user} qu ON qu.id = qa.userid
                  WHERE q.course = :cid AND qa.state = 'finished'
-                   AND qa.timefinish >= :ts AND qa.timefinish < :te";
-        $quizcurr = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $currstart, 'te' => $now]);
-        $quizprev = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $prevstart, 'te' => $prevend]);
+                   AND qa.timefinish >= :ts AND qa.timefinish < :te {$qsql}";
+        $quizcurr = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $currstart, 'te' => $now] + $qp);
+        $quizprev = (int) $DB->count_records_sql($sql, ['cid' => $courseid, 'ts' => $prevstart, 'te' => $prevend] + $qp);
 
         return [
             'trend_active_curr'  => $activecurr,
@@ -3007,18 +3087,21 @@ class report_service {
      * Uses get_fast_modinfo() for activity names (Moodle-cached).
      *
      * @param int $courseid The course ID.
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array Array of activity completion rows with name, completed, enrolled, and rate.
      */
-    public static function get_module_completion_funnel(int $courseid): array {
+    public static function get_module_completion_funnel(int $courseid, int $cohortid = 0): array {
         global $DB;
 
+        [$esql, $ep] = self::cohort_population_sql($cohortid, 'u', 'e.courseid', 'funnelenrolled');
+        [$csql, $cp] = self::cohort_population_sql($cohortid, 'cu', 'cm.course', 'funnelcompleted');
         $enrolled = (int) $DB->count_records_sql(
             "SELECT COUNT(DISTINCT ue.userid)
                FROM {enrol} e
                JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.status = 0
                JOIN {user} u ON u.id = ue.userid AND u.deleted = 0
-              WHERE e.courseid = :courseid AND e.status = 0",
-            ['courseid' => $courseid]
+              WHERE e.courseid = :courseid AND e.status = 0 {$esql}",
+            ['courseid' => $courseid] + $ep
         );
 
         if ($enrolled === 0) {
@@ -3028,17 +3111,18 @@ class report_service {
         $rows = $DB->get_records_sql(
             "SELECT cm.id AS cmid,
                     m.name AS modtype,
-                    COUNT(DISTINCT cmc.userid) AS completions
+                    COUNT(DISTINCT cu.id) AS completions
                FROM {course_modules} cm
                JOIN {modules} m ON m.id = cm.module
                LEFT JOIN {course_modules_completion} cmc
                       ON cmc.coursemoduleid = cm.id AND cmc.completionstate > 0
+               LEFT JOIN {user} cu ON cu.id = cmc.userid {$csql}
               WHERE cm.course = :courseid
                 AND cm.completion > 0
                 AND cm.visible = 1
               GROUP BY cm.id, m.name
               ORDER BY cm.section ASC, cm.added ASC",
-            ['courseid' => $courseid]
+            ['courseid' => $courseid] + $cp
         );
 
         if (empty($rows)) {
@@ -3077,11 +3161,13 @@ class report_service {
      *
      * @param  int   $courseid Course ID.
      * @param  int   $limit    Maximum number of students to return (default 20).
+     * @param int $cohortid Cohort ID, or zero for all users.
      * @return array           Array of student rows with rank, fullname, grade, and percentage.
      */
-    public static function get_top_students_by_grade(int $courseid, int $limit = 20): array {
+    public static function get_top_students_by_grade(int $courseid, int $limit = 20, int $cohortid = 0): array {
         global $DB;
 
+        [$cohortsql, $cp] = self::cohort_population_sql($cohortid, 'u', 'gi.courseid', 'topcohort');
         $sql = "SELECT u.id AS userid,
                        u.firstname,
                        u.lastname,
@@ -3096,7 +3182,7 @@ class report_service {
                   JOIN {user} u ON u.id = gg.userid AND u.deleted = 0
                  WHERE gi.courseid = :courseid
                    AND gi.itemtype = 'course'
-                   AND gi.grademax > 0
+                   AND gi.grademax > 0 {$cohortsql}
                    AND EXISTS (
                        SELECT 1
                          FROM {user_enrolments} ue
@@ -3105,7 +3191,7 @@ class report_service {
                    )
                  ORDER BY gg.finalgrade DESC";
 
-        $rows = $DB->get_records_sql($sql, ['courseid' => $courseid, 'courseid2' => $courseid], 0, $limit);
+        $rows = $DB->get_records_sql($sql, ['courseid' => $courseid, 'courseid2' => $courseid] + $cp, 0, $limit);
 
         if (empty($rows)) {
             return [];

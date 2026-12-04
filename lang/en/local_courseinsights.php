@@ -129,7 +129,7 @@ $string['coursesperpage_desc'] = 'Number of course cards shown per page on the d
 $string['dashboard'] = 'Course Insights Dashboard';
 $string['dashboardoverview'] = 'Dashboard Overview';
 $string['dateformathelp'] = 'Use YYYY-MM-DD, for example 2026-06-01';
-$string['dateformathelp_help'] = 'Enter the date in YYYY-MM-DD format, for example 2026-06-01. Leave blank to not filter by this date.';
+$string['dateformathelp_help'] = 'Enter the date in YYYY-MM-DD format, for example 2026-06-01. Leave blank to not filter by this date. With no dates, selected period means all time.';
 $string['datepreset_30days'] = 'Last 30 days';
 $string['datepreset_7days'] = 'Last 7 days';
 $string['datepreset_clear'] = 'Clear dates';
@@ -554,3 +554,12 @@ $string['webhookurl'] = 'Webhook URL';
 $string['webhookurl_desc'] = 'URL to receive a POST request with JSON course overview data after each nightly cache rebuild. Leave blank to disable.';
 
 $string['backtocourse'] = 'Back to course';
+
+$string['cohort_help'] = 'Metrics are calculated only for cohort members enrolled in each course. Site Overview is not filtered by cohort.';
+$string['cohortfilter_note'] = 'Showing cohort {$a} only — live data, not from the nightly snapshot.';
+
+$string['completedinperiod'] = 'Completed in period (selected period)';
+$string['inactivitydays'] = 'Course inactivity threshold (days)';
+$string['inactivitydays_desc'] = 'Minimum 1 day. Empty, zero, or a negative value uses the default of 14 days.';
+$string['inactivitybadge'] = 'Inactive {$a}+ days';
+$string['inactiveonly'] = 'Toggle inactive students';

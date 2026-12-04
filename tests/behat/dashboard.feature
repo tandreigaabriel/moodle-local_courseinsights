@@ -41,3 +41,10 @@ Feature: Course Insights dashboard access and content
     And I visit "/local/courseinsights/index.php"
     When I follow "Detailed Report"
     Then I should not see "Access denied"
+
+  Scenario: Period completions and inactive column are visible
+    Given I log in as "admin"
+    When I visit "/local/courseinsights/index.php"
+    Then I should see "Completed in period"
+    When I follow "Detailed Report"
+    Then I should see "Inactive"

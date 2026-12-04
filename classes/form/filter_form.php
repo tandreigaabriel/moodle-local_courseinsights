@@ -55,6 +55,7 @@ class filter_form extends \moodleform {
 
         if (count($cohorts) > 1) {
             $mform->addElement('select', 'cohortid', get_string('cohort', 'local_courseinsights'), $cohorts);
+            $mform->addHelpButton('cohortid', 'cohort', 'local_courseinsights');
             $mform->setType('cohortid', PARAM_INT);
             $mform->setDefault('cohortid', 0);
         }

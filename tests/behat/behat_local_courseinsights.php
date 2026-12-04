@@ -42,4 +42,18 @@ class behat_local_courseinsights extends behat_base {
         }
         $this->getSession()->visit($this->locate_path('/'));
     }
+    /**
+     * Open a course detail filtered by cohort idnumber.
+     *
+     * @When /^I open course "([^"\\]*)" for cohort "([^"\\]*)"$/
+     * @param string $course Course shortname.
+     * @param string $cohort Cohort idnumber.
+     */
+    public function open_course_for_cohort(string $course, string $cohort): void {
+        global $DB;
+        $courseid = $DB->get_field('course', 'id', ['shortname' => $course], MUST_EXIST);
+        $cohortid = $DB->get_field('cohort', 'id', ['idnumber' => $cohort], MUST_EXIST);
+        $this->getSession()->visit($this->locate_path('/local/courseinsights/course_detail.php?courseid=' .
+            $courseid . '&cohortid=' . $cohortid));
+    }
 }

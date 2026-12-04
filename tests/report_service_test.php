@@ -37,6 +37,49 @@ final class report_service_test extends \advanced_testcase {
     }
 
     /**
+     * Period completions and course inactivity are independent of all-time completion rate.
+     */
+    public function test_period_completion_and_inactivity(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $users = [];
+        foreach ([40, 5, 0] as $days) {
+            $user = $generator->create_user();
+            $generator->enrol_user($user->id, $course->id, 'student');
+            $users[] = $user;
+            if ($days) {
+                $DB->insert_record('course_completions', (object)[
+                    'course' => $course->id, 'userid' => $user->id, 'timecompleted' => time() - $days * DAYSECS,
+                ]);
+            }
+        }
+        foreach ([2, 20] as $i => $days) {
+            $DB->insert_record('user_lastaccess', (object)[
+                'courseid' => $course->id, 'userid' => $users[$i]->id, 'timeaccess' => time() - $days * DAYSECS,
+            ]);
+        }
+        $start = userdate(time() - 10 * DAYSECS, '%Y-%m-%d');
+        foreach (['' => 2, $start => 1] as $date => $expected) {
+            $overview = report_service::get_course_overview(['courseid' => $course->id, 'startdate' => $date], 0, 0);
+            $this->assertEquals($expected, $overview[$course->id]->completedinperiod);
+            $this->assertEquals(66.7, $overview[$course->id]->completionrate);
+            $detail = report_service::get_course_detail($course->id, 'all', 0, $date);
+            $this->assertEquals($expected, $detail->completedinperiod);
+            $this->assertEquals(66.7, $detail->completionrate);
+        }
+        set_config('inactivitydays', 7, 'local_courseinsights');
+        $rows = array_column(report_service::get_student_activity_table($course->id), null, 'userid');
+        $this->assertFalse($rows[$users[0]->id]['inactive']);
+        $this->assertTrue($rows[$users[1]->id]['inactive']);
+        $this->assertTrue($rows[$users[2]->id]['inactive']);
+        $DB->set_field('user_lastaccess', 'timeaccess', time() - 10 * DAYSECS, ['userid' => $users[1]->id]);
+        set_config('inactivitydays', '', 'local_courseinsights');
+        $rows = array_column(report_service::get_student_activity_table($course->id), null, 'userid');
+        $this->assertFalse($rows[$users[1]->id]['inactive']);
+    }
+
+    /**
      * Cohort metrics must count only enrolled members.
      */
     public function test_cohort_population_overview(): void {
@@ -72,6 +115,49 @@ final class report_service_test extends \advanced_testcase {
         $filtered = report_service::get_course_overview(['courseid' => $course->id, 'cohortid' => $cohort->id], 0, 0);
         $this->assertEquals(40, $all[$course->id]->completionrate);
         $this->assertEquals(50, $filtered[$course->id]->completionrate);
+    }
+
+    /**
+     * Course detail uses the same cohort population as the overview.
+     */
+    public function test_cohort_filter_applies_to_course_detail(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $cohort = $generator->create_cohort();
+        $members = [];
+        for ($i = 0; $i < 10; $i++) {
+            $user = $generator->create_user();
+            $generator->enrol_user($user->id, $course->id, 'student');
+            if ($i < 4) {
+                cohort_add_member($cohort->id, $user->id);
+                $members[] = (int) $user->id;
+            }
+            if ($i < 2 || ($i >= 4 && $i < 7)) {
+                $DB->insert_record('course_completions', (object)[
+                    'course' => $course->id, 'userid' => $user->id, 'timecompleted' => time(),
+                ]);
+            }
+        }
+        $generator->create_module('page', ['course' => $course->id, 'completion' => COMPLETION_TRACKING_MANUAL]);
+        $detail = report_service::get_course_detail($course->id, 'all', $cohort->id);
+        $this->assertEquals(4, $detail->enrolledstudents);
+        $this->assertEquals(50, $detail->completionrate);
+        $table = report_service::get_student_activity_table($course->id, $cohort->id);
+        $ids = array_column($table, 'userid');
+        sort($ids);
+        sort($members);
+        $this->assertSame($members, $ids);
+        $overview = report_service::get_course_overview(['courseid' => $course->id, 'cohortid' => $cohort->id], 0, 0);
+        $this->assertEquals($detail->enrolledstudents, $overview[$course->id]->enrolledstudents);
+        $funnel = report_service::get_module_completion_funnel($course->id, $cohort->id);
+        $this->assertEquals(4, $funnel[0]['enrolled']);
+        $this->assertSame([], report_service::get_top_students_by_grade($course->id, 20, $cohort->id));
+        $this->assertSame([], report_service::get_grade_distribution($course->id, $cohort->id));
+        $this->assertSame([], report_service::get_quiz_score_breakdown($course->id, $cohort->id));
+        $this->assertSame([], report_service::get_submission_timeline($course->id, $cohort->id));
+        $this->assertSame([], report_service::get_engagement_heatmap($course->id, $cohort->id));
+        $this->assertEquals(0, report_service::get_course_trend($course->id, $cohort->id)['trend_active_curr']);
     }
 
     /**

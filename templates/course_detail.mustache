@@ -173,6 +173,10 @@
             </div>
         </div>
         <div class="ci-stat-card">
+            <span class="ci-stat-label">{{label_completedinperiod}}</span>
+            <span class="ci-stat-value">{{completedinperiod}}</span>
+        </div>
+        <div class="ci-stat-card">
             <span class="ci-stat-label">{{label_enrolled}}</span>
             <span class="ci-stat-value ci-stat-value--secondary">{{enrolledstudents}}</span>
         </div>
@@ -430,6 +434,7 @@
     {{#hasstudentaccess}}
     <div class="ci-student-table">
         <h3 class="ci-section-title">{{label_studentactivitytable}}</h3>
+        <p><a href="{{inactivefilterurl}}">{{inactivefilterlabel}}</a></p>
         <p>{{label_col_visits_help}}</p>
         {{#hasstudents}}
         <div class="ci-student-table__wrap">
@@ -438,6 +443,7 @@
                     <tr>
                         <th scope="col">{{label_col_student}}</th>
                         <th scope="col">{{label_col_lastaccess}}</th>
+                        <th scope="col">{{label_inactive}}</th>
                         <th scope="col">{{label_col_visits}}</th>
                         <th scope="col">{{label_col_forumposts}}</th>
                         <th scope="col">{{label_col_submissions}}</th>
@@ -449,6 +455,7 @@
                     <tr class="{{#hasnoaccess}}ci-student-table__row--never{{/hasnoaccess}}">
                         <td><a href="{{reporturl}}">{{fullname}}</a></td>
                         <td>{{lastaccess}}</td>
+                        <td>{{#inactive}}<span class="badge badge-warning">{{inactivelabel}}</span>{{/inactive}}</td>
                         <td>{{visits}}</td>
                         <td>{{forumposts}}</td>
                         <td>{{submissions}}</td>

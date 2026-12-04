@@ -273,6 +273,14 @@ if ($hassiteconfig) {
     ));
 
     $settings->add(new admin_setting_configtext(
+        'local_courseinsights/inactivitydays',
+        get_string('inactivitydays', 'local_courseinsights'),
+        get_string('inactivitydays_desc', 'local_courseinsights'),
+        14,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
         'local_courseinsights/studentinactivitydays',
         get_string('studentinactivitydays', 'local_courseinsights'),
         get_string('studentinactivitydays_desc', 'local_courseinsights'),
