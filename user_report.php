@@ -31,6 +31,11 @@ require_login();
 require_capability('local/courseinsights:view', $context);
 
 $userid = optional_param('userid', 0, PARAM_INT);
+$filters = \local_courseinsights\report_service::get_filters_from_request();
+$courseid = $filters['courseid'];
+if ($courseid) {
+    require_capability('local/courseinsights:view', \context_course::instance($courseid));
+}
 
 $url = new moodle_url('/local/courseinsights/user_report.php', $userid ? ['userid' => $userid] : []);
 $PAGE->set_url($url);
@@ -146,6 +151,13 @@ if (has_capability('local/courseinsights:manage', $context)) {
     ]);
 }
 echo html_writer::end_div();
+
+if ($courseid) {
+    echo html_writer::link(
+        new moodle_url('/local/courseinsights/course_detail.php', $filters),
+        get_string('backtocourse', 'local_courseinsights')
+    );
+}
 
 // Render the search form inside a card.
 echo html_writer::start_div('local-courseinsights-dashboard');

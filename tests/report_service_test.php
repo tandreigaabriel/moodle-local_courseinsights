@@ -37,6 +37,92 @@ final class report_service_test extends \advanced_testcase {
     }
 
     /**
+     * Cohort metrics must count only enrolled members.
+     */
+    public function test_cohort_population_overview(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $cohort = $generator->create_cohort();
+        $outsidecompleted = 0;
+        for ($i = 0; $i < 10; $i++) {
+            $user = $generator->create_user();
+            $generator->enrol_user($user->id, $course->id, 'student');
+            if ($i < 4) {
+                cohort_add_member($cohort->id, $user->id);
+            }
+            if ($i < 2 || ($i >= 4 && $i < 7)) {
+                $DB->insert_record('course_completions', (object)[
+                    'course' => $course->id, 'userid' => $user->id, 'timecompleted' => time(),
+                ]);
+                if ($i === 4) {
+                    $outsidecompleted = $user->id;
+                }
+            }
+        }
+        $all = report_service::get_course_overview(['courseid' => $course->id], 0, 0);
+        $filtered = report_service::get_course_overview(['courseid' => $course->id, 'cohortid' => $cohort->id], 0, 0);
+        $this->assertEquals(10, $all[$course->id]->enrolledstudents);
+        $this->assertEquals(50, $all[$course->id]->completionrate);
+        $this->assertEquals(4, $filtered[$course->id]->enrolledstudents);
+        $this->assertEquals(50, $filtered[$course->id]->completionrate);
+        // Distinguish the two populations even though both initially have a 50% completion rate.
+        $DB->delete_records('course_completions', ['course' => $course->id, 'userid' => $outsidecompleted]);
+        $all = report_service::get_course_overview(['courseid' => $course->id], 0, 0);
+        $filtered = report_service::get_course_overview(['courseid' => $course->id, 'cohortid' => $cohort->id], 0, 0);
+        $this->assertEquals(40, $all[$course->id]->completionrate);
+        $this->assertEquals(50, $filtered[$course->id]->completionrate);
+    }
+
+    /**
+     * Enrolment status is independent of account status and deduplicates methods.
+     */
+    public function test_enrolment_status_population(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $users = [];
+        for ($i = 0; $i < 7; $i++) {
+            $users[] = $generator->create_user(['suspended' => $i === 5 ? 1 : 0]);
+            $generator->enrol_user($users[$i]->id, $course->id, 'student');
+        }
+        $manual = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        $self = $DB->insert_record('enrol', (object)[
+            'courseid' => $course->id, 'enrol' => 'self', 'status' => 0,
+        ]);
+        $DB->set_field('user_enrolments', 'enrolid', $self, ['enrolid' => $manual->id, 'userid' => $users[1]->id]);
+        $DB->insert_record('course_completions', (object)[
+            'course' => $course->id, 'userid' => $users[2]->id, 'timecompleted' => time(),
+        ]);
+        $DB->set_field('user_enrolments', 'status', 1, ['enrolid' => $manual->id, 'userid' => $users[2]->id]);
+        $DB->set_field('user_enrolments', 'timeend', time() - 60, ['enrolid' => $manual->id, 'userid' => $users[4]->id]);
+        $disabled = $DB->insert_record('enrol', (object)[
+            'courseid' => $course->id, 'enrol' => 'self', 'status' => 1,
+        ]);
+        $DB->set_field('user_enrolments', 'enrolid', $disabled, ['enrolid' => $manual->id, 'userid' => $users[3]->id]);
+        $DB->insert_record('user_enrolments', (object)[
+            'enrolid' => $disabled, 'userid' => $users[6]->id, 'status' => 0,
+        ]);
+        foreach (['all' => 7, 'active' => 4, 'inactive' => 3] as $status => $expected) {
+            $rows = report_service::get_course_overview([
+                'courseid' => $course->id, 'studentstatus' => 'all', 'enrolmentstatus' => $status,
+            ], 0, 0);
+            $row = reset($rows);
+            $this->assertEquals($expected, $row->enrolledstudents, $status);
+            $this->assertEquals(['all' => 14.3, 'active' => 0, 'inactive' => 33.3][$status], $row->completionrate);
+            $this->assertEquals($status === 'inactive' ? 0 : 4, $row->kpi_enrolments_active);
+            $this->assertEquals($status === 'active' ? 0 : 3, $row->kpi_enrolments_inactive);
+        }
+        $kpis = report_service::get_site_kpis();
+        $this->assertEquals(4, $kpis['kpi_enrolments_active']);
+        $this->assertEquals(3, $kpis['kpi_enrolments_inactive']);
+        $rows = report_service::get_course_overview([
+            'courseid' => $course->id, 'studentstatus' => 'active', 'enrolmentstatus' => 'active',
+        ], 0, 0);
+        $this->assertEquals(3, reset($rows)->enrolledstudents);
+    }
+
+    /**
      * Insert a course-level grade_item row and return its id.
      *
      * @param int $courseid Course id.

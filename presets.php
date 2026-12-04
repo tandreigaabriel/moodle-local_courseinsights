@@ -55,6 +55,7 @@ if ($action === 'save') {
             'enddate'       => optional_param('enddate', '', PARAM_TEXT),
             'activitytype'  => optional_param('activitytype', 'all', PARAM_ALPHA),
             'studentstatus' => optional_param('studentstatus', 'active', PARAM_ALPHA),
+            'enrolmentstatus' => optional_param('enrolmentstatus', 'all', PARAM_ALPHA),
         ];
 
         // Replace existing preset with same name, otherwise append (cap at 10).

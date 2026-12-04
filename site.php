@@ -56,7 +56,8 @@ if ($snapshotmissing) {
     $cached = [
         'kpis' => [
             'kpi_totalcourses' => 0,
-            'kpi_enrolments' => 0,
+            'kpi_enrolments_active' => 0,
+            'kpi_enrolments_inactive' => 0,
             'kpi_coursecompletions' => 0,
             'kpi_activitycompletions' => 0,
             'kpi_newusers' => 0,
@@ -69,6 +70,9 @@ if ($snapshotmissing) {
 }
 
 $kpis         = $cached['kpis'];
+if (!$snapshotmissing && (!isset($kpis['kpi_enrolments_active']) || !isset($kpis['kpi_enrolments_inactive']))) {
+    $kpis = array_merge($kpis, \local_courseinsights\report_service::get_site_kpis());
+}
 $topenrol     = $cached['topenrol'];
 $topcompl     = $cached['topcompl'];
 $monthlytrend = $cached['monthlytrend'];
@@ -121,7 +125,8 @@ $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent
 
 $templatecontext = array_merge($kpis, [
     'label_kpi_totalcourses'        => get_string('kpi_totalcourses', 'local_courseinsights'),
-    'label_kpi_enrolments'          => get_string('kpi_enrolments', 'local_courseinsights'),
+    'label_kpi_enrolments_active'   => get_string('kpi_enrolments_active', 'local_courseinsights'),
+    'label_kpi_enrolments_inactive' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),
     'label_kpi_coursecompletions'   => get_string('kpi_coursecompletions', 'local_courseinsights'),
     'label_kpi_activitycompletions' => get_string('kpi_activitycompletions', 'local_courseinsights'),
     'label_kpi_newusers'            => get_string('kpi_newusers', 'local_courseinsights'),

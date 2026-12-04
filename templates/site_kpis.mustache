@@ -27,7 +27,7 @@
     Context variables required for this template:
     * label_kpi_totalcourses {string}
     * kpi_totalcourses {number}
-    * label_kpi_enrolments {string}
+    * label_kpi_enrolments_active {string}
     * kpi_enrolments {number}
     * label_kpi_coursecompletions {string}
     * kpi_coursecompletions {number}
@@ -69,7 +69,7 @@
     {
         "label_kpi_totalcourses": "Total courses",
         "kpi_totalcourses": 25,
-        "label_kpi_enrolments": "Total enrolments",
+        "label_kpi_enrolments_active": "Total enrolments",
         "kpi_enrolments": 450,
         "label_kpi_coursecompletions": "Course completions",
         "kpi_coursecompletions": 120,
@@ -111,8 +111,12 @@
             <span class="ci-stat-value ci-stat-value--primary">{{kpi_totalcourses}}</span>
         </div>
         <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_enrolments}}</span>
-            <span class="ci-stat-value ci-stat-value--secondary">{{kpi_enrolments}}</span>
+            <span class="ci-stat-label">{{label_kpi_enrolments_active}}</span>
+            <span class="ci-stat-value ci-stat-value--secondary">{{kpi_enrolments_active}}</span>
+        </div>
+        <div class="ci-stat-card">
+            <span class="ci-stat-label">{{label_kpi_enrolments_inactive}}</span>
+            <span class="ci-stat-value">{{kpi_enrolments_inactive}}</span>
         </div>
         <div class="ci-stat-card">
             <span class="ci-stat-label">{{label_kpi_coursecompletions}}</span>

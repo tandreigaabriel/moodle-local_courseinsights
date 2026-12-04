@@ -43,6 +43,9 @@ if (
 
 $courseid = required_param('courseid', PARAM_INT);
 $print    = optional_param('print', 0, PARAM_INT);
+$filters = \local_courseinsights\report_service::get_filters_from_request();
+$coursecontext = \context_course::instance($courseid);
+require_capability('local/courseinsights:view', $coursecontext);
 
 $record = \local_courseinsights\report_service::get_course_detail($courseid);
 
@@ -50,8 +53,8 @@ if (!$record) {
     redirect(new moodle_url('/local/courseinsights/index.php'));
 }
 
-$url      = new moodle_url('/local/courseinsights/course_detail.php', ['courseid' => $courseid]);
-$dashurl  = new moodle_url('/local/courseinsights/index.php');
+$url      = new moodle_url('/local/courseinsights/course_detail.php', $filters);
+$dashurl  = new moodle_url('/local/courseinsights/index.php', $filters);
 $printurl = new moodle_url('/local/courseinsights/course_detail.php', ['courseid' => $courseid, 'print' => 1]);
 
 $PAGE->set_url($url);
@@ -87,6 +90,13 @@ $hasstudentaccess = has_capability('local/courseinsights:manage', $context);
 $studenttable     = $hasstudentaccess
     ? \local_courseinsights\report_service::get_student_activity_table($courseid)
     : [];
+foreach ($studenttable as &$student) {
+    $student['reporturl'] = (new moodle_url(
+        '/local/courseinsights/user_report.php',
+        array_merge($filters, ['userid' => $student['userid']])
+    ))->out(false);
+}
+unset($student);
 
 $quizbreakdown = $usesnapshot
     ? ($detailsnapshot['quizbreakdown'] ?? [])
@@ -171,6 +181,7 @@ $templatecontext = [
     'label_col_student'                  => get_string('col_student', 'local_courseinsights'),
     'label_col_lastaccess'               => get_string('col_lastaccess', 'local_courseinsights'),
     'label_col_visits'                   => get_string('col_visits', 'local_courseinsights'),
+    'label_col_visits_help'              => get_string('col_visits_help', 'local_courseinsights'),
     'label_col_forumposts'               => get_string('col_forumposts', 'local_courseinsights'),
     'label_col_submissions'              => get_string('col_submissions', 'local_courseinsights'),
     'label_col_quizattempts'             => get_string('col_quizattempts', 'local_courseinsights'),

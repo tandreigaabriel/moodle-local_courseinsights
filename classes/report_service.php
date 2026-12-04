@@ -72,6 +72,8 @@ class report_service {
     private const SORT_COLUMNS = [
         'course'               => 'c.fullname',
         'enrolledstudents'     => 'enrolledstudents',
+        'kpi_enrolments_active' => 'kpi_enrolments_active',
+        'kpi_enrolments_inactive' => 'kpi_enrolments_inactive',
         'completionrate'       => 'completionrate',
         'teachers'             => 'c.fullname',
         'assignments'          => 'assignments',
@@ -95,6 +97,8 @@ class report_service {
      */
     private const COLUMN_TYPES = [
         'enrolledstudents' => ['all'],
+        'kpi_enrolments_active' => ['all'],
+        'kpi_enrolments_inactive' => ['all'],
         'completionrate' => ['all', 'assign', 'quiz', 'exam', 'mini'],
         'teachers' => ['all', 'assign', 'quiz', 'exam', 'mini'],
         'assignments' => ['all', 'assign'],
@@ -183,6 +187,7 @@ class report_service {
             'compare_enddate'    => optional_param('compare_enddate', '', PARAM_TEXT),
             'activitytype'  => optional_param('activitytype', 'all', PARAM_ALPHA),
             'studentstatus' => optional_param('studentstatus', 'active', PARAM_ALPHA),
+            'enrolmentstatus' => optional_param('enrolmentstatus', 'all', PARAM_ALPHA),
             'usecache'      => optional_param('usecache', 0, PARAM_BOOL),
             'sortby'        => optional_param('sortby', 'course', PARAM_ALPHA),
             'sortdir'       => optional_param('sortdir', 'asc', PARAM_ALPHA),
@@ -309,6 +314,26 @@ class report_service {
     }
 
     /**
+     * Restrict a user to enrolled members of the selected cohort.
+     *
+     * @param int $cohortid Cohort id, or zero for all students.
+     * @param string $useralias SQL user alias.
+     * @param string $courseexpr SQL course id expression.
+     * @param string $param Unique parameter name.
+     * @return array SQL fragment and parameters.
+     */
+    private static function cohort_population_sql(int $cohortid, string $useralias, string $courseexpr, string $param): array {
+        if ($cohortid <= 0) {
+            return ['', []];
+        }
+        return [" AND EXISTS (SELECT 1 FROM {cohort_members} popcm
+                      JOIN {user_enrolments} popue ON popue.userid = popcm.userid
+                      JOIN {enrol} pope ON pope.id = popue.enrolid
+                     WHERE popcm.userid = {$useralias}.id AND popcm.cohortid = :{$param}
+                       AND pope.courseid = {$courseexpr})", [$param => $cohortid]];
+    }
+
+    /**
      * Builds the course activity overview report, applying the given filters.
      *
      * @param array $filters Filters as returned by get_filters_from_request().
@@ -330,7 +355,7 @@ class report_service {
         $enddate = trim((string) ($filters['enddate'] ?? ''));
         $activitytype = $filters['activitytype'] ?? 'all';
         $studentstatus = $filters['studentstatus'] ?? 'active';
-        $usecache = !empty($filters['usecache']);
+        $enrolmentstatus = $filters['enrolmentstatus'] ?? 'all';
 
         $sortbyraw = $filters['sortby'] ?? 'course';
         $sortdirraw = strtolower($filters['sortdir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
@@ -343,16 +368,7 @@ class report_service {
             ? "ORDER BY c.fullname {$sortdirsql}"
             : "ORDER BY {$sortcol} IS NULL, {$sortcol} {$sortdirsql}";
 
-        $cacheenabled = (bool) get_config('local_courseinsights', 'enablecache');
-
-        if (
-            $usecache && $cacheenabled && $startdate === '' && $enddate === ''
-                && $activitytype === 'all' && $studentstatus === 'active' && $categoryid === 0
-                && $cohortid === 0 && $sortbyraw === 'course' && $sortdirraw === 'asc'
-        ) {
-            self::$lasttotalcount = self::get_cached_course_count($courseid);
-            return self::get_cached_course_overview($courseid, $page, $perpage);
-        }
+        // Existing snapshots do not contain the enrolment classification and cannot serve this report.
 
         $params = [
             'sitecourse' => SITEID,
@@ -422,6 +438,19 @@ class report_service {
         }
 
         $statussql = self::get_student_status_sql($studentstatus);
+        $now = time();
+        $activeexists = "EXISTS (SELECT 1 FROM {user_enrolments} uea
+            JOIN {enrol} ea ON ea.id = uea.enrolid
+            WHERE uea.userid = ue.userid AND ea.courseid = e.courseid
+              AND ea.status = 0 AND uea.status = 0
+              AND (uea.timestart = 0 OR uea.timestart <= {$now})
+              AND (uea.timeend = 0 OR uea.timeend > {$now}))";
+        $enrolmentsql = '';
+        if ($enrolmentstatus === 'active') {
+            $enrolmentsql = " AND {$activeexists}";
+        } else if ($enrolmentstatus === 'inactive') {
+            $enrolmentsql = " AND NOT {$activeexists}";
+        }
 
         // Each of the six role-filtered subqueries needs its own get_in_or_equal
         // expansion so that every generated :ridN_X param name is unique.
@@ -435,6 +464,20 @@ class report_service {
         [$roleinsql7, $rp7] = $DB->get_in_or_equal($roleids, SQL_PARAMS_NAMED, 'rid7_');
         [$roleinsql8, $rp8] = $DB->get_in_or_equal($roleids, SQL_PARAMS_NAMED, 'rid8_');
         $params = array_merge($params, $rp1, $rp2, $rp3, $rp4, $rp5, $rp6, $rp7, $rp8);
+
+        $populations = [];
+        foreach (
+            ['e.courseid', 'a.course', 'q.course', 'q.course', 'q.course', 'q.course', 'la.courseid',
+                'e.courseid'] as $index => $courseexpr
+        ) {
+            [$populations[$index], $populationparams] = self::cohort_population_sql(
+                $cohortid,
+                'u',
+                $courseexpr,
+                'population' . $index
+            );
+            $params = array_merge($params, $populationparams);
+        }
 
         // Keyword SQL is also used in two subqueries each, so generate separate copies.
         $miniexamsql1 = self::get_keyword_like_sql('q.name', self::get_keywords('miniexamkeywords', 'mini'), 'minikey', $params);
@@ -514,6 +557,8 @@ class report_service {
                 c.id,
                 c.fullname,
                 COALESCE(enr.enrolledstudents, 0)       AS enrolledstudents,
+                COALESCE(enr.kpi_enrolments_active, 0) AS kpi_enrolments_active,
+                COALESCE(enr.kpi_enrolments_inactive, 0) AS kpi_enrolments_inactive,
                 comp.completionrate,
                 COALESCE(asgn.assignments, 0)           AS assignments,
                 COALESCE(sub.submittedassignments, 0)   AS submittedassignments,
@@ -531,16 +576,18 @@ class report_service {
 
             LEFT JOIN (
                 SELECT e.courseid,
-                       COUNT(DISTINCT ue.userid) AS enrolledstudents
+                       COUNT(DISTINCT ue.userid) AS enrolledstudents,
+                       COUNT(DISTINCT CASE WHEN {$activeexists} THEN ue.userid END) AS kpi_enrolments_active,
+                       COUNT(DISTINCT CASE WHEN NOT {$activeexists} THEN ue.userid END) AS kpi_enrolments_inactive
                   FROM {enrol} e
                   JOIN {user_enrolments} ue ON ue.enrolid = e.id
                   JOIN {user} u ON u.id = ue.userid
                   JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :ctx1
                   JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql1}
-                 WHERE e.status = 0
-                   AND ue.status = 0
-                   AND u.deleted = 0
+                 WHERE u.deleted = 0
                    {$statussql}
+                   {$populations[0]}
+                   {$enrolmentsql}
                    {$filtere}
                  GROUP BY e.courseid
             ) enr ON enr.courseid = c.id
@@ -559,10 +606,10 @@ class report_service {
                   JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :ctx8
                   JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql8}
                   LEFT JOIN {course_completions} cc ON cc.course = e.courseid AND cc.userid = ue.userid
-                 WHERE e.status = 0
-                   AND ue.status = 0
-                   AND u.deleted = 0
+                 WHERE u.deleted = 0
                    {$statussql}
+                   {$populations[7]}
+                   {$enrolmentsql}
                    {$filtere}
                  GROUP BY e.courseid
             ) comp ON comp.courseid = c.id
@@ -587,6 +634,7 @@ class report_service {
                    AND s.status = 'submitted'
                    AND u.deleted = 0
                    {$statussql}
+                   {$populations[1]}
                    {$submissiondatesql}
                    {$filtera}
                  GROUP BY a.course
@@ -611,6 +659,7 @@ class report_service {
                  WHERE qa.state = 'finished'
                    AND u.deleted = 0
                    {$statussql}
+                   {$populations[2]}
                    {$attemptdatesql1}
                    {$filterq}
                  GROUP BY q.course
@@ -637,6 +686,7 @@ class report_service {
                    AND {$examsql2}
                    AND u.deleted = 0
                    {$statussql}
+                   {$populations[3]}
                    {$attemptdatesql2}
                    {$filterq}
                  GROUP BY q.course
@@ -663,6 +713,7 @@ class report_service {
                    AND {$miniexamsql2}
                    AND u.deleted = 0
                    {$statussql}
+                   {$populations[4]}
                    {$attemptdatesql3}
                    {$filterq}
                  GROUP BY q.course
@@ -683,6 +734,7 @@ class report_service {
                   JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql6}
                  WHERE u.deleted = 0
                    {$statussql}
+                   {$populations[5]}
                    {$filterq}
                  GROUP BY q.course
             ) avgqz ON avgqz.courseid = c.id
@@ -696,6 +748,7 @@ class report_service {
                   JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql7}
                  WHERE u.deleted = 0
                    {$statussql}
+                   {$populations[6]}
                    {$filterla}
                  GROUP BY la.courseid
             ) lastact ON lastact.courseid = c.id
@@ -1576,6 +1629,7 @@ class report_service {
             'enddate'       => $filters['enddate'] ?? '',
             'activitytype'  => $filters['activitytype'] ?? 'all',
             'studentstatus' => $filters['studentstatus'] ?? 'active',
+            'enrolmentstatus' => $filters['enrolmentstatus'] ?? 'all',
             'usecache'      => $filters['usecache'] ?? 0,
             'sortby'        => $filters['sortby'] ?? 'course',
             'sortdir'       => $filters['sortdir'] ?? 'asc',
@@ -1813,7 +1867,7 @@ class report_service {
      * @param string $activitytype Active activity type filter.
      * @return array
      */
-    public static function build_course_cards(array $records, string $activitytype): array {
+    public static function build_course_cards(array $records, string $activitytype, array $filters = []): array {
         $cards = [];
         $now = time();
         $thirtydays = 30 * DAYSECS;
@@ -1827,9 +1881,9 @@ class report_service {
                 ? userdate($lastactivity, get_string('strftimedate', 'langconfig'))
                 : null;
 
-            $detailurl = (new \moodle_url('/local/courseinsights/course_detail.php', [
+            $detailurl = (new \moodle_url('/local/courseinsights/course_detail.php', array_merge($filters, [
                 'courseid' => $record->id,
-            ]))->out(false);
+            ])))->out(false);
 
             $health = self::calculate_health_score($record);
 
@@ -1856,6 +1910,14 @@ class report_service {
                     [
                         'label' => get_string('enrolledstudents', 'local_courseinsights'),
                         'value' => (string)($record->enrolledstudents ?? 0),
+                    ],
+                    [
+                        'label' => get_string('kpi_enrolments_active', 'local_courseinsights'),
+                        'value' => (string)($record->kpi_enrolments_active ?? 0),
+                    ],
+                    [
+                        'label' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),
+                        'value' => (string)($record->kpi_enrolments_inactive ?? 0),
                     ],
                     [
                         'label' => get_string('teachers', 'local_courseinsights'),
@@ -2188,6 +2250,7 @@ class report_service {
         $result = [];
         foreach ($rows as $row) {
             $result[] = [
+                'userid'       => (int) $row->id,
                 'fullname'     => fullname($row),
                 'lastaccess'   => !empty($row->lastaccess)
                     ? userdate((int)$row->lastaccess, get_string('strftimedate', 'langconfig'))
@@ -2489,14 +2552,24 @@ class report_service {
 
         $totalcourses = (int) $DB->count_records_select('course', 'id <> :site AND visible = 1', ['site' => SITEID]);
 
-        $totalenrolments = (int) $DB->get_field_sql(
-            "SELECT COUNT(ue.id)
-               FROM {user_enrolments} ue
-               JOIN {enrol} e ON e.id = ue.enrolid
-               JOIN {user} u ON u.id = ue.userid
-              WHERE e.status = 0 AND ue.status = 0 AND u.deleted = 0
-                AND e.courseid <> :site",
-            ['site' => SITEID]
+        $now = time();
+        [$roleinsql, $roleparams] = $DB->get_in_or_equal(self::get_student_role_ids(), SQL_PARAMS_NAMED, 'kpirid');
+        $enrolmentcounts = $DB->get_record_sql(
+            "SELECT COALESCE(SUM(classified.isactive), 0) AS active,
+                    COALESCE(SUM(1 - classified.isactive), 0) AS inactive
+               FROM (SELECT e.courseid, ue.userid,
+                            MAX(CASE WHEN e.status = 0 AND ue.status = 0
+                                AND (ue.timestart = 0 OR ue.timestart <= :startnow)
+                                AND (ue.timeend = 0 OR ue.timeend > :endnow)
+                                THEN 1 ELSE 0 END) AS isactive
+                       FROM {user_enrolments} ue
+                       JOIN {enrol} e ON e.id = ue.enrolid
+                       JOIN {user} u ON u.id = ue.userid
+                       JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :contextlevel
+                       JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql}
+                      WHERE u.deleted = 0 AND e.courseid <> :site
+                   GROUP BY e.courseid, ue.userid) classified",
+            array_merge(['startnow' => $now, 'endnow' => $now, 'site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams)
         );
 
         $coursecompletions = (int) $DB->count_records_select(
@@ -2525,7 +2598,8 @@ class report_service {
 
         return [
             'kpi_totalcourses'        => $totalcourses,
-            'kpi_enrolments'          => $totalenrolments,
+            'kpi_enrolments_active'   => (int) $enrolmentcounts->active,
+            'kpi_enrolments_inactive' => (int) $enrolmentcounts->inactive,
             'kpi_coursecompletions'   => $coursecompletions,
             'kpi_activitycompletions' => $activitycompletions,
             'kpi_newusers'            => $newusers30,

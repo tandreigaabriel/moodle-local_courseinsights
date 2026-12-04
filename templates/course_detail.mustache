@@ -430,6 +430,7 @@
     {{#hasstudentaccess}}
     <div class="ci-student-table">
         <h3 class="ci-section-title">{{label_studentactivitytable}}</h3>
+        <p>{{label_col_visits_help}}</p>
         {{#hasstudents}}
         <div class="ci-student-table__wrap">
             <table class="ci-student-table__tbl">
@@ -446,7 +447,7 @@
                 <tbody>
                     {{#students}}
                     <tr class="{{#hasnoaccess}}ci-student-table__row--never{{/hasnoaccess}}">
-                        <td>{{fullname}}</td>
+                        <td><a href="{{reporturl}}">{{fullname}}</a></td>
                         <td>{{lastaccess}}</td>
                         <td>{{visits}}</td>
                         <td>{{forumposts}}</td>

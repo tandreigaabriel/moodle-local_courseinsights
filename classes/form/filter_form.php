@@ -205,6 +205,16 @@ class filter_form extends \moodleform {
         $mform->setType('studentstatus', PARAM_ALPHA);
         $mform->setDefault('studentstatus', 'active');
 
+        $enrolmentstatuses = [
+            'active' => get_string('studentstatus_active', 'local_courseinsights'),
+            'inactive' => get_string('enrolmentstatus_inactive', 'local_courseinsights'),
+            'all' => get_string('studentstatus_all', 'local_courseinsights'),
+        ];
+        $mform->addElement('select', 'enrolmentstatus', get_string('enrolmentstatus', 'local_courseinsights'), $enrolmentstatuses);
+        $mform->setType('enrolmentstatus', PARAM_ALPHA);
+        $mform->setDefault('enrolmentstatus', 'all');
+        $mform->addHelpButton('enrolmentstatus', 'enrolmentstatus', 'local_courseinsights');
+
         if (get_config('local_courseinsights', 'enablecache')) {
             $mform->addElement('header', 'advancedheader', get_string('advanced_options', 'local_courseinsights'));
             $mform->setExpanded('advancedheader', false);
