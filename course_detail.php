@@ -47,7 +47,7 @@ $filters = \local_courseinsights\report_service::get_filters_from_request();
 $coursecontext = \context_course::instance($courseid);
 require_capability('local/courseinsights:view', $coursecontext);
 
-$record = \local_courseinsights\report_service::get_course_detail($courseid);
+$record = \local_courseinsights\report_service::get_course_detail($courseid, $filters['enrolmentstatus']);
 
 if (!$record) {
     redirect(new moodle_url('/local/courseinsights/index.php'));

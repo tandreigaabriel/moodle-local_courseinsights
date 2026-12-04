@@ -16,8 +16,7 @@ Feature: Course Insights access control
 
   Scenario: A student without the view capability cannot access the dashboard
     Given I log in as "student1"
-    When I visit "/local/courseinsights/index.php"
-    Then I should see "Access denied"
+    Then visiting "/local/courseinsights/index.php" reports error "Sorry, but you do not currently have permissions to do that"
 
   @javascript
   Scenario: An editing teacher with the view capability can access the dashboard
@@ -31,8 +30,7 @@ Feature: Course Insights access control
 
   Scenario: An editing teacher cannot access plugin administration settings
     Given I log in as "teacher1"
-    When I visit "/admin/settings.php?section=local_courseinsights_settings"
-    Then I should see "Access denied"
+    Then visiting "/admin/settings.php?section=local_courseinsights_settings" reports error "Section error!"
 
   @javascript
   Scenario: A site admin can access plugin administration settings

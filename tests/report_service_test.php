@@ -103,18 +103,18 @@ final class report_service_test extends \advanced_testcase {
         $DB->insert_record('user_enrolments', (object)[
             'enrolid' => $disabled, 'userid' => $users[6]->id, 'status' => 0,
         ]);
-        foreach (['all' => 7, 'active' => 4, 'inactive' => 3] as $status => $expected) {
+        foreach (['all' => 6, 'active' => 3, 'inactive' => 3] as $status => $expected) {
             $rows = report_service::get_course_overview([
                 'courseid' => $course->id, 'studentstatus' => 'all', 'enrolmentstatus' => $status,
             ], 0, 0);
             $row = reset($rows);
             $this->assertEquals($expected, $row->enrolledstudents, $status);
-            $this->assertEquals(['all' => 14.3, 'active' => 0, 'inactive' => 33.3][$status], $row->completionrate);
-            $this->assertEquals($status === 'inactive' ? 0 : 4, $row->kpi_enrolments_active);
+            $this->assertEquals(['all' => 16.7, 'active' => 0, 'inactive' => 33.3][$status], $row->completionrate);
+            $this->assertEquals($status === 'inactive' ? 0 : 3, $row->kpi_enrolments_active);
             $this->assertEquals($status === 'active' ? 0 : 3, $row->kpi_enrolments_inactive);
         }
         $kpis = report_service::get_site_kpis();
-        $this->assertEquals(4, $kpis['kpi_enrolments_active']);
+        $this->assertEquals(3, $kpis['kpi_enrolments_active']);
         $this->assertEquals(3, $kpis['kpi_enrolments_inactive']);
         $rows = report_service::get_course_overview([
             'courseid' => $course->id, 'studentstatus' => 'active', 'enrolmentstatus' => 'active',

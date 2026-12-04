@@ -487,3 +487,5 @@ GNU General Public License v3 or later — see [LICENSE](LICENSE) or [gnu.org/li
 
 ### 0.1.0
 - Initial release
+
+Enrolment counts include distinct users with a configured student role and exclude suspended or deleted accounts. Active requires an enabled enrolment and method within its start and end dates; inactive means no active enrolment in the course.

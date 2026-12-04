@@ -45,4 +45,28 @@ final class access_test extends \advanced_testcase {
         $this->assertSame(1, report_service::get_last_total_count());
         $this->assertArrayNotHasKey($b->id, report_service::get_course_overview([], 0, 0));
     }
+    public function test_dashboard_cache_filters_reads_and_enrolment_invalidation(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('enablecache', 1, 'local_courseinsights');
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $filters = ['usecache' => 1, 'courseid' => $course->id, 'enrolmentstatus' => 'all'];
+        $all = report_service::get_course_overview($filters, 0, 0);
+        $this->assertEquals(1, $all[$course->id]->enrolledstudents);
+        $reads = $DB->perf_get_reads();
+        report_service::get_course_overview($filters, 0, 0);
+        $this->assertSame($reads, $DB->perf_get_reads());
+        $filters['enrolmentstatus'] = 'inactive';
+        $inactive = report_service::get_course_overview($filters, 0, 0);
+        $this->assertEquals(0, $inactive[$course->id]->enrolledstudents);
+        $student2 = $generator->create_user();
+        $generator->enrol_user($student2->id, $course->id, 'student');
+        $filters['enrolmentstatus'] = 'all';
+        $updated = report_service::get_course_overview($filters, 0, 0);
+        $this->assertEquals(2, $updated[$course->id]->enrolledstudents);
+    }
 }

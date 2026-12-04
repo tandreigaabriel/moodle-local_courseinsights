@@ -69,11 +69,12 @@ if ($snapshotmissing) {
     ];
 }
 
-$kpis         = $cached['kpis'];
+$kpis = \local_courseinsights\report_service::get_site_kpis();
 if (!$snapshotmissing && (!isset($kpis['kpi_enrolments_active']) || !isset($kpis['kpi_enrolments_inactive']))) {
     $kpis = array_merge($kpis, \local_courseinsights\report_service::get_site_kpis());
 }
-$topenrol     = $cached['topenrol'];
+$enrolmentstatus = optional_param('enrolmentstatus', 'all', PARAM_ALPHA);
+$topenrol = \local_courseinsights\report_service::get_top_courses_by_enrolment(10, $enrolmentstatus);
 $topcompl     = $cached['topcompl'];
 $monthlytrend = $cached['monthlytrend'];
 $atrisk       = $snapshotmissing ? [] : \local_courseinsights\report_service::get_atrisk_students_from_snapshot($atriskdays, 25);

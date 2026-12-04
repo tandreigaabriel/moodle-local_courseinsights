@@ -355,6 +355,31 @@ class report_service {
     }
 
     /**
+     * Classifies a user's enrolments in the current course.
+     *
+     * The caller must join user enrolments as ue and enrol instances as e.
+     *
+     * @param string $status Enrolment status filter.
+     * @return string SQL predicate.
+     */
+    private static function enrolment_sql(string $status): string {
+        $now = time();
+        $active = "EXISTS (SELECT 1 FROM {user_enrolments} uea
+            JOIN {enrol} ea ON ea.id = uea.enrolid
+            WHERE uea.userid = ue.userid AND ea.courseid = e.courseid
+              AND ea.status = 0 AND uea.status = 0
+              AND (uea.timestart = 0 OR uea.timestart <= {$now})
+              AND (uea.timeend = 0 OR uea.timeend > {$now}))";
+        if ($status === 'active') {
+            return $active;
+        }
+        if ($status === 'inactive') {
+            return "NOT {$active}";
+        }
+        return '1 = 1';
+    }
+
+    /**
      * Builds the course activity overview report, applying the given filters.
      *
      * @param array $filters Filters as returned by get_filters_from_request().
@@ -389,7 +414,21 @@ class report_service {
             ? "ORDER BY c.fullname {$sortdirsql}"
             : "ORDER BY {$sortcol} IS NULL, {$sortcol} {$sortdirsql}";
 
-        // Existing snapshots do not contain the enrolment classification and cannot serve this report.
+        $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
+        if ($allowed !== null) {
+            sort($allowed);
+        }
+        $cache = null;
+        if (!empty($filters['usecache']) && get_config('local_courseinsights', 'enablecache')) {
+            $cache = \cache::make('local_courseinsights', 'dashboard');
+            ksort($filters);
+            $cachekey = sha1(serialize([$filters, $allowed, $page, $perpage]));
+            $cached = $cache->get($cachekey);
+            if ($cached !== false) {
+                self::$lasttotalcount = $cached['total'];
+                return $cached['records'];
+            }
+        }
 
         $params = [
             'sitecourse' => SITEID,
@@ -401,7 +440,6 @@ class report_service {
             $params["ctx{$i}"] = CONTEXT_COURSE;
         }
         $where = 'c.id <> :sitecourse AND c.visible = 1';
-        $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
         if ($allowed !== null) {
             if (!$allowed) {
                 self::$lasttotalcount = 0;
@@ -469,19 +507,8 @@ class report_service {
         }
 
         $statussql = self::get_student_status_sql($studentstatus);
-        $now = time();
-        $activeexists = "EXISTS (SELECT 1 FROM {user_enrolments} uea
-            JOIN {enrol} ea ON ea.id = uea.enrolid
-            WHERE uea.userid = ue.userid AND ea.courseid = e.courseid
-              AND ea.status = 0 AND uea.status = 0
-              AND (uea.timestart = 0 OR uea.timestart <= {$now})
-              AND (uea.timeend = 0 OR uea.timeend > {$now}))";
-        $enrolmentsql = '';
-        if ($enrolmentstatus === 'active') {
-            $enrolmentsql = " AND {$activeexists}";
-        } else if ($enrolmentstatus === 'inactive') {
-            $enrolmentsql = " AND NOT {$activeexists}";
-        }
+        $activeexists = self::enrolment_sql('active');
+        $enrolmentsql = ' AND ' . self::enrolment_sql($enrolmentstatus);
 
         // Each of the six role-filtered subqueries needs its own get_in_or_equal
         // expansion so that every generated :ridN_X param name is unique.
@@ -620,7 +647,7 @@ class report_service {
                   JOIN {user} u ON u.id = ue.userid
                   JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :ctx1
                   JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql1}
-                 WHERE u.deleted = 0
+                 WHERE u.deleted = 0 AND u.suspended = 0
                    {$statussql}
                    {$populations[0]}
                    {$enrolmentsql}
@@ -642,7 +669,7 @@ class report_service {
                   JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :ctx8
                   JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql8}
                   LEFT JOIN {course_completions} cc ON cc.course = e.courseid AND cc.userid = ue.userid
-                 WHERE u.deleted = 0
+                 WHERE u.deleted = 0 AND u.suspended = 0
                    {$statussql}
                    {$populations[7]}
                    {$enrolmentsql}
@@ -800,6 +827,9 @@ class report_service {
             self::$lasttotalcount = count($records);
         }
 
+        if ($cache !== null) {
+            $cache->set($cachekey, ['records' => $records, 'total' => self::$lasttotalcount]);
+        }
         return $records;
     }
 
@@ -1078,6 +1108,7 @@ class report_service {
             'usecache'      => 0,
         ];
 
+        \cache::make('local_courseinsights', 'dashboard')->purge();
         mtrace('rebuild_summary_cache: running aggregate query…');
         $records = self::get_course_overview($filters, 0, 0);
         $count   = count($records);
@@ -1989,7 +2020,7 @@ class report_service {
      * @param int $courseid
      * @return \stdClass|null
      */
-    public static function get_course_detail(int $courseid): ?\stdClass {
+    public static function get_course_detail(int $courseid, string $enrolmentstatus = 'all'): ?\stdClass {
         global $DB;
 
         if ($courseid <= 0) {
@@ -2011,6 +2042,7 @@ class report_service {
             'dctx4'      => CONTEXT_COURSE,
         ], $rp1, $rp2, $rp3, $rp4);
 
+        $detailenrolmentsql = self::enrolment_sql($enrolmentstatus);
         $sql = "
             SELECT
                 c.id,
@@ -2024,8 +2056,7 @@ class report_service {
                       JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :dctx1
                       JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql1}
                      WHERE e.courseid = c.id
-                       AND e.status = 0
-                       AND ue.status = 0
+                       AND {$detailenrolmentsql}
                        AND u.deleted = 0
                        AND u.suspended = 0
                 ) AS enrolledstudents,
@@ -2612,7 +2643,7 @@ class report_service {
                        JOIN {user} u ON u.id = ue.userid
                        JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :contextlevel
                        JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql}
-                      WHERE u.deleted = 0 AND e.courseid <> :site
+                      WHERE u.deleted = 0 AND u.suspended = 0 AND e.courseid <> :site
                    GROUP BY e.courseid, ue.userid) classified",
             array_merge(['startnow' => $now, 'endnow' => $now, 'site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams)
         );
@@ -2658,19 +2689,23 @@ class report_service {
      * @param int $limit
      * @return array
      */
-    public static function get_top_courses_by_enrolment(int $limit = 10): array {
+    public static function get_top_courses_by_enrolment(int $limit = 10, string $enrolmentstatus = 'all'): array {
         global $DB;
 
+        [$roleinsql, $roleparams] = $DB->get_in_or_equal(self::get_student_role_ids(), SQL_PARAMS_NAMED, 'toprole');
+        $enrolmentsql = self::enrolment_sql($enrolmentstatus);
         $rows = $DB->get_records_sql(
-            "SELECT c.id, c.fullname, COUNT(ue.id) AS enrolcount
+            "SELECT c.id, c.fullname, COUNT(DISTINCT ue.userid) AS enrolcount
                FROM {course} c
-               JOIN {enrol} e ON e.courseid = c.id AND e.status = 0
-               JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.status = 0
-               JOIN {user} u ON u.id = ue.userid AND u.deleted = 0
-              WHERE c.id <> :site AND c.visible = 1
+               JOIN {enrol} e ON e.courseid = c.id
+               JOIN {user_enrolments} ue ON ue.enrolid = e.id
+               JOIN {user} u ON u.id = ue.userid AND u.deleted = 0 AND u.suspended = 0
+               JOIN {context} ctx ON ctx.instanceid = c.id AND ctx.contextlevel = :contextlevel
+               JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql}
+              WHERE c.id <> :site AND c.visible = 1 AND {$enrolmentsql}
               GROUP BY c.id, c.fullname
-              ORDER BY COUNT(ue.id) DESC",
-            ['site' => SITEID],
+              ORDER BY COUNT(DISTINCT ue.userid) DESC",
+            array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams),
             0,
             $limit
         );
