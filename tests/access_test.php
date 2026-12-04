@@ -49,6 +49,51 @@ final class access_test extends \advanced_testcase {
         $this->assertSame([], report_service::allowed_courseids($student->id));
     }
 
+    public function test_teacher_scope_on_detail_export_and_external(): void {
+        $this->resetAfterTest();
+        set_config(
+            'license_token',
+            json_encode(['key' => 'TEST', 'local' => true, 'expires_at' => time() + 86400]),
+            'local_courseinsights'
+        );
+        $generator = $this->getDataGenerator();
+        $a = $generator->create_course(['fullname' => 'ScopeExample A']);
+        $b = $generator->create_course(['fullname' => 'ScopeExample B']);
+        $teacher = $generator->create_user();
+        $s1 = $generator->create_user(['lastname' => 'ScopeStudentOne']);
+        $s2 = $generator->create_user(['lastname' => 'ScopeStudentTwo']);
+        $manager = $generator->create_user();
+        $generator->enrol_user($teacher->id, $a->id, 'editingteacher');
+        $generator->enrol_user($s1->id, $a->id, 'student');
+        $generator->enrol_user($s1->id, $b->id, 'student');
+        $generator->enrol_user($s2->id, $b->id, 'student');
+        role_assign(
+            $this->getDataGenerator()->create_role(['archetype' => 'manager']),
+            $manager->id,
+            \context_system::instance()->id
+        );
+        $this->setUser($teacher);
+        $this->assertEquals([$a->id], report_service::allowed_courseids($teacher->id, 'local/courseinsights:export'));
+        $this->assertEquals([$a->id], array_column(
+            \local_courseinsights\external\search_courses::execute('ScopeExample'),
+            'value'
+        ));
+        $users = array_column(\local_courseinsights\external\search_users::execute('ScopeStudent'), 'value');
+        $this->assertContains((int)$s1->id, $users);
+        $this->assertNotContains((int)$s2->id, $users);
+        $this->assertEquals([$a->id], array_column(report_service::get_user_progress($s1->id, [$a->id]), 'courseid'));
+        $this->assertSame([], report_service::get_user_progress($s1->id, []));
+        $this->setUser($manager);
+        $this->assertNull(report_service::allowed_courseids($manager->id));
+        $this->assertEqualsCanonicalizing(
+            [$a->id, $b->id],
+            array_column(\local_courseinsights\external\search_courses::execute('ScopeExample'), 'value')
+        );
+        $this->setUser($s1);
+        $this->expectException(\required_capability_exception::class);
+        \local_courseinsights\external\search_courses::execute('ScopeExample');
+    }
+
     public function test_course_scope(): void {
         $this->resetAfterTest();
         $generator = $this->getDataGenerator();

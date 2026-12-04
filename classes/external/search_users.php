@@ -53,13 +53,16 @@ class search_users extends external_api {
      * @return array         Array of {value, label} objects.
      */
     public static function execute(string $query): array {
-        global $DB;
+        global $DB, $USER;
 
         ['query' => $query] = self::validate_parameters(self::execute_parameters(), ['query' => $query]);
 
         $context = \core\context\system::instance();
         self::validate_context($context);
-        require_capability('local/courseinsights:view', $context);
+        $allowed = \local_courseinsights\report_service::allowed_courseids($USER->id);
+        if ($allowed === []) {
+            throw new \required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+        }
         \local_courseinsights\license::require_active();
 
         $query = trim($query);
@@ -73,19 +76,27 @@ class search_users extends external_api {
         $likeem  = $DB->sql_like('u.email', ':qem', false);
         $likeun  = $DB->sql_like('u.username', ':qun', false);
 
+        $scopeparams = [];
+        $scopesql = '';
+        if ($allowed !== null) {
+            [$insql, $scopeparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'ac');
+            $scopesql = " AND EXISTS (SELECT 1 FROM {user_enrolments} ue
+                        JOIN {enrol} e ON e.id = ue.enrolid
+                       WHERE ue.userid = u.id AND e.courseid $insql)";
+        }
         $records = $DB->get_records_sql(
             "SELECT u.id, u.firstname, u.lastname, u.username
                FROM {user} u
               WHERE u.deleted = 0
                 AND u.confirmed = 1
-                AND ($likefn OR $likeln OR $likeem OR $likeun)
+                AND ($likefn OR $likeln OR $likeem OR $likeun) $scopesql
               ORDER BY u.lastname ASC, u.firstname ASC",
             [
                 'qfn' => '%' . $escaped . '%',
                 'qln' => '%' . $escaped . '%',
                 'qem' => '%' . $escaped . '%',
                 'qun' => '%' . $escaped . '%',
-            ],
+            ] + $scopeparams,
             0,
             30
         );

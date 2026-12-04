@@ -28,7 +28,9 @@ require_once(__DIR__ . '/../../config.php');
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 
 $licstatus = \local_courseinsights\license::get_status();
 if (
@@ -129,7 +131,7 @@ $exporturl = \local_courseinsights\report_service::get_export_url([
 $templatecontext = [
     'coursename'              => format_string($record->fullname),
     'dashboardurl'            => $dashurl->out(false),
-    'hasexport'               => has_capability('local/courseinsights:export', $context),
+    'hasexport'               => has_capability('local/courseinsights:export', $coursecontext),
     'exporturl'               => $exporturl->out(false),
     'exportlabel'             => get_string('exportcsv', 'local_courseinsights'),
     'isactive'                => $isactive,

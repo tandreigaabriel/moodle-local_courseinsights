@@ -100,9 +100,14 @@ class get_courses extends external_api {
         string $startdate = '',
         string $enddate = ''
     ): array {
+        global $USER;
+
         $context = \core\context\system::instance();
         self::validate_context($context);
-        require_capability('local/courseinsights:view', $context);
+        $allowed = \local_courseinsights\report_service::allowed_courseids($USER->id);
+        if ($allowed === []) {
+            throw new \required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+        }
         \local_courseinsights\license::require_active();
 
         $params = self::validate_parameters(self::execute_parameters(), [

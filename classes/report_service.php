@@ -337,17 +337,18 @@ class report_service {
      * Return courses visible to the user, or null for site-wide access.
      *
      * @param int $userid User to check.
+     * @param string $capability Capability to check.
      * @return array|null Course IDs, or null for site-wide access.
      */
-    public static function allowed_courseids(int $userid): ?array {
-        if (has_capability('local/courseinsights:view', \context_system::instance(), $userid)) {
+    public static function allowed_courseids(int $userid, string $capability = 'local/courseinsights:view'): ?array {
+        if (has_capability($capability, \context_system::instance(), $userid)) {
             return null;
         }
         $cache = \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_courseinsights', 'allowedcourses');
-        $key = (string) $userid;
+        $key = $userid . ':' . $capability;
         $ids = $cache->get($key);
         if ($ids === false) {
-            $courses = get_user_capability_course('local/courseinsights:view', $userid);
+            $courses = get_user_capability_course($capability, $userid);
             $ids = array_map('intval', array_column($courses ?: [], 'id'));
             $cache->set($key, $ids);
         }
@@ -2886,13 +2887,21 @@ class report_service {
      * Returns per-course progress for a specific user: enrolments, completion, last access, grade.
      *
      * @param int $userid
+     * @param array|null $courseids Allowed course IDs, or null for all courses.
      * @return array Each element: ['courseid', 'coursename', 'courseurl', 'lastaccessfmt', 'statuslabel', 'grade', ...].
      */
-    public static function get_user_progress(int $userid): array {
+    public static function get_user_progress(int $userid, ?array $courseids = null): array {
         global $DB;
 
-        if (!$userid) {
+        if (!$userid || $courseids === []) {
             return [];
+        }
+        $params = ['uid' => $userid, 'site' => SITEID, 'uid2' => $userid, 'uid3' => $userid, 'uid4' => $userid];
+        $coursesql = '';
+        if ($courseids !== null) {
+            [$insql, $inparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'progresscourse');
+            $coursesql = " AND c.id $insql";
+            $params += $inparams;
         }
 
         $rows = $DB->get_records_sql(
@@ -2908,10 +2917,10 @@ class report_service {
                LEFT JOIN {course_completions} cc ON cc.userid = :uid3 AND cc.course = e.courseid
                LEFT JOIN {grade_items} gi ON gi.courseid = e.courseid AND gi.itemtype = 'course'
                LEFT JOIN {grade_grades} gg ON gg.itemid = gi.id AND gg.userid = :uid4
-              WHERE e.status = 0
+              WHERE e.status = 0 $coursesql
               GROUP BY c.id, c.fullname, la.timeaccess, cc.timecompleted, gg.finalgrade, gi.grademax
               ORDER BY COALESCE(la.timeaccess, 0) DESC",
-            ['uid' => $userid, 'site' => SITEID, 'uid2' => $userid, 'uid3' => $userid, 'uid4' => $userid]
+            $params
         );
 
         $result = [];

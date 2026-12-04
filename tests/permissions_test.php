@@ -55,8 +55,7 @@ final class permissions_test extends \advanced_testcase {
         $this->setUser($teacher);
         $this->assertFalse(has_capability('local/courseinsights:createintervention', $this->ctx));
         $this->assertFalse(has_capability('local/courseinsights:view', $this->ctx));
-        $this->expectException(\required_capability_exception::class);
-        \local_courseinsights\external\search_users::execute('test');
+        $this->assertEquals([$course->id], report_service::allowed_courseids($teacher->id));
     }
 
     /**

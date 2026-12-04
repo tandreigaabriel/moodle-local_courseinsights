@@ -202,7 +202,7 @@ $brandname = (string) get_config('local_courseinsights', 'brandname');
 $validaccent = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
 $templatecontext = array_merge([
-    'hasexport' => has_capability('local/courseinsights:export', $context),
+    'hasexport' => \local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:export') !== [],
     'exporturl' => $exporturl->out(false),
     'exportlabel' => get_string('exportcsv', 'local_courseinsights'),
     'exportxlsxurl' => $exportxlsxurl->out(false),

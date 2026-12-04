@@ -28,7 +28,9 @@ require_once(__DIR__ . '/../../config.php');
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 
 $userid = optional_param('userid', 0, PARAM_INT);
 $filters = \local_courseinsights\report_service::get_filters_from_request();
@@ -54,10 +56,22 @@ if (
     die;
 }
 
+$allowed = \local_courseinsights\report_service::allowed_courseids($USER->id);
+
 // Build option list for the autocomplete — only the currently selected user, if any.
 $useroption = [];
 if ($userid > 0) {
     $selecteduser = $DB->get_record('user', ['id' => $userid, 'deleted' => 0, 'confirmed' => 1]);
+    if ($selecteduser && $allowed !== null) {
+        [$insql, $inparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'selectedcourse');
+        $enrolled = $DB->record_exists_sql("SELECT 1 FROM {user_enrolments} ue
+                  JOIN {enrol} e ON e.id = ue.enrolid
+                 WHERE ue.userid = :selecteduser AND e.courseid $insql", ['selecteduser' => $userid] + $inparams);
+        if (!$enrolled) {
+            $selecteduser = false;
+            $userid = 0;
+        }
+    }
     if ($selecteduser) {
         $useroption = [(int) $selecteduser->id => trim($selecteduser->firstname . ' ' . $selecteduser->lastname)];
     }
@@ -77,7 +91,7 @@ $selectedfullname = '';
 $userprogress = [];
 if ($userid > 0 && !empty($selecteduser)) {
     $selectedfullname = trim($selecteduser->firstname . ' ' . $selecteduser->lastname);
-    $userprogress = \local_courseinsights\report_service::get_user_progress($userid);
+    $userprogress = \local_courseinsights\report_service::get_user_progress($userid, $allowed);
 }
 
 $brandaccent  = (string) get_config('local_courseinsights', 'brandaccentcolor');

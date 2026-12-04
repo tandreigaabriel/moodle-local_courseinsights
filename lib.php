@@ -131,7 +131,10 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
     $pagination = \local_courseinsights\report_service::get_pagination_context($page, $totalcount);
 
     $templatecontext = array_merge([
-        'hasexport'         => has_capability('local/courseinsights:export', $context),
+        'hasexport'         => \local_courseinsights\report_service::allowed_courseids(
+            $USER->id,
+            'local/courseinsights:export'
+        ) !== [],
         'exporturl'         => $exporturl->out(false),
         'exportlabel'       => get_string('exportcsv', 'local_courseinsights'),
         'haschart'          => !empty($records),
