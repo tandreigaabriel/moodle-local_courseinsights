@@ -129,6 +129,32 @@ final class access_test extends \advanced_testcase {
         $this->assertSame(1, report_service::get_last_total_count());
         $this->assertArrayNotHasKey($b->id, report_service::get_course_overview([], 0, 0));
     }
+    public function test_hidden_course_visibility(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $a = $generator->create_course();
+        $b = $generator->create_course(['visible' => 0]);
+        $teacher = $generator->create_user();
+        $manager = $generator->create_user();
+        $generator->enrol_user($teacher->id, $a->id, 'editingteacher');
+        $role = $generator->create_role(['archetype' => 'manager']);
+        role_assign($role, $manager->id, \context_system::instance());
+        $this->setAdminUser();
+        $rows = report_service::get_course_overview([], 0, 0);
+        $this->assertArrayHasKey($b->id, $rows);
+        $this->assertTrue(report_service::build_course_cards([$rows[$b->id]], 'all')[0]['ishidden']);
+        $this->assertSame(count($rows), report_service::get_course_count([]));
+        $this->assertSame(1, count(report_service::get_course_overview([], 0, 1)));
+        $this->assertSame(2, report_service::get_last_total_count());
+        $this->setUser($teacher);
+        $rows = report_service::get_course_overview([], 0, 0);
+        $this->assertEquals([$a->id], array_keys($rows));
+        $this->assertSame(count($rows), report_service::get_course_count([]));
+        $this->setUser($manager);
+        $rows = report_service::get_course_overview([], 0, 0);
+        $this->assertArrayHasKey($b->id, $rows);
+        $this->assertSame(count($rows), report_service::get_course_count([]));
+    }
     public function test_dashboard_cache_filters_reads_and_enrolment_invalidation(): void {
         global $DB;
         $this->resetAfterTest();

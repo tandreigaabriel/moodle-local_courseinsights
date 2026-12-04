@@ -71,6 +71,7 @@ $string['atrisk_never'] = 'Never';
 $string['atrisk_nodata'] = 'No at-risk students found for this threshold.';
 $string['avgquizgrade'] = 'Average quiz grade %';
 $string['backtodashboard'] = 'Back to dashboard';
+$string['badge_hidden'] = 'Hidden';
 $string['brandaccentcolor'] = 'Accent colour';
 $string['brandaccentcolor_desc'] = 'Hex colour code (e.g. #6c5ce7) used as the primary colour for headings and highlights. Leave blank to use the default.';
 $string['brandheading'] = 'White-label / Branding';

@@ -149,6 +149,7 @@
     <div class="ci-detail-header">
         <div class="ci-detail-header__text">
             <h2 class="ci-detail-title">{{coursename}}</h2>
+            {{#ishidden}}<span class="ci-badge">{{#str}} badge_hidden, local_courseinsights {{/str}}</span>{{/ishidden}}
             <span class="ci-badge {{#isactive}}ci-badge--active{{/isactive}}{{^isactive}}ci-badge--inactive{{/isactive}}">{{statuslabel}}</span>
         </div>
         {{^isprint}}

@@ -89,7 +89,7 @@ foreach ($statuslabels as $value => $label) {
 }
 
 $topenrol = \local_courseinsights\report_service::get_top_courses_by_enrolment(10, $enrolmentstatus);
-$topcompl     = $cached['topcompl'];
+$topcompl     = \local_courseinsights\report_service::get_top_courses_by_completion(10);
 $monthlytrend = $cached['monthlytrend'];
 $atrisk       = $snapshotmissing ? [] : \local_courseinsights\report_service::get_atrisk_students_from_snapshot($atriskdays, 25);
 

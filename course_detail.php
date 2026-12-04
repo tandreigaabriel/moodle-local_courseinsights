@@ -49,6 +49,10 @@ $print    = optional_param('print', 0, PARAM_INT);
 $filters = \local_courseinsights\report_service::get_filters_from_request();
 $coursecontext = \context_course::instance($courseid);
 require_capability('local/courseinsights:view', $coursecontext);
+$course = get_course($courseid);
+if (!$course->visible) {
+    require_capability('moodle/course:viewhiddencourses', $coursecontext);
+}
 
 $record = \local_courseinsights\report_service::get_course_detail(
     $courseid,
@@ -147,6 +151,7 @@ $exporturl = \local_courseinsights\report_service::get_export_url([
 
 $templatecontext = [
     'coursename'              => format_string($record->fullname),
+    'ishidden'                => !(bool) $course->visible,
     'dashboardurl'            => $dashurl->out(false),
     'hasexport'               => has_capability('local/courseinsights:export', $coursecontext),
     'exporturl'               => $exporturl->out(false),

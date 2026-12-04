@@ -187,6 +187,7 @@
                         {{#haslastactivity}}<p class="ci-course-card__subtitle">{{lastactivitysubtitle}}</p>{{/haslastactivity}}
                     </div>
                     <div class="ci-course-card__badges">
+                        {{#ishidden}}<span class="ci-badge">{{#str}} badge_hidden, local_courseinsights {{/str}}</span>{{/ishidden}}
                         <span class="ci-health-badge {{healthgradeclass}}" title="{{healthscoretooltip}}">{{healthgrade}}</span>
                         <span class="ci-badge {{#isactive}}ci-badge--active{{/isactive}}{{^isactive}}ci-badge--inactive{{/isactive}}">{{statuslabel}}</span>
                     </div>

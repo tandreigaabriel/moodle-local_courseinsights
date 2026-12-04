@@ -358,6 +358,27 @@ class report_service {
     }
 
     /**
+     * Builds the visibility predicate for the current user.
+     *
+     * @param string $alias Course table alias.
+     * @param string $prefix Unique parameter prefix.
+     * @return array SQL predicate and parameters.
+     */
+    private static function visibility_sql(string $alias, string $prefix): array {
+        global $DB, $USER;
+        $hidden = empty($USER->id) && CLI_SCRIPT ? null :
+            self::allowed_courseids((int) ($USER->id ?? 0), 'moodle/course:viewhiddencourses');
+        if ($hidden === null) {
+            return ['1 = 1', []];
+        }
+        if (!$hidden) {
+            return ["{$alias}.visible = 1", []];
+        }
+        [$in, $params] = $DB->get_in_or_equal($hidden, SQL_PARAMS_NAMED, $prefix);
+        return ["({$alias}.visible = 1 OR {$alias}.id {$in})", $params];
+    }
+
+    /**
      * Classifies a user's enrolments in the current course.
      *
      * The caller must join user enrolments as ue and enrol instances as e.
@@ -425,7 +446,9 @@ class report_service {
         if (!empty($filters['usecache']) && get_config('local_courseinsights', 'enablecache')) {
             $cache = \cache::make('local_courseinsights', 'dashboard');
             ksort($filters);
-            $cachekey = sha1(serialize([$filters, $allowed, $page, $perpage]));
+            $hidden = empty($USER->id) && CLI_SCRIPT ? null :
+                self::allowed_courseids((int) ($USER->id ?? 0), 'moodle/course:viewhiddencourses');
+            $cachekey = sha1(serialize([$filters, $allowed, $hidden, $page, $perpage]));
             $cached = $cache->get($cachekey);
             if ($cached !== false) {
                 self::$lasttotalcount = $cached['total'];
@@ -442,7 +465,9 @@ class report_service {
         for ($i = 1; $i <= 8; $i++) {
             $params["ctx{$i}"] = CONTEXT_COURSE;
         }
-        $where = 'c.id <> :sitecourse AND c.visible = 1';
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'hid');
+        $params += $visibilityparams;
+        $where = "c.id <> :sitecourse AND {$visibility}";
         if ($allowed !== null) {
             if (!$allowed) {
                 self::$lasttotalcount = 0;
@@ -565,8 +590,9 @@ class report_service {
         $limitnum  = $perpage > 0 ? $perpage : 0;
 
         if ($perpage > 0 && $sortbyraw === 'course') {
-            $cpwhere  = 'c.id <> :cp_sitecourse AND c.visible = 1';
-            $cpparams = ['cp_sitecourse' => SITEID];
+            [$cpvisibility, $cpvisibilityparams] = self::visibility_sql('c', 'cphid');
+            $cpwhere  = "c.id <> :cp_sitecourse AND {$cpvisibility}";
+            $cpparams = ['cp_sitecourse' => SITEID] + $cpvisibilityparams;
             if ($allowed !== null) {
                 [$cpaccesssql, $cpaccessparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'cpaccess');
                 $cpwhere .= " AND c.id {$cpaccesssql}";
@@ -631,6 +657,7 @@ class report_service {
             SELECT
                 c.id,
                 c.fullname,
+                c.visible,
                 COALESCE(enr.enrolledstudents, 0)       AS enrolledstudents,
                 COALESCE(enr.kpi_enrolments_active, 0) AS kpi_enrolments_active,
                 COALESCE(enr.kpi_enrolments_inactive, 0) AS kpi_enrolments_inactive,
@@ -910,7 +937,9 @@ class report_service {
         $courseid = (int) ($filters['courseid'] ?? 0);
         $categoryid = (int) ($filters['categoryid'] ?? 0);
         $params = ['sitecourse' => SITEID];
-        $where = 'c.id <> :sitecourse AND c.visible = 1';
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'hid');
+        $params += $visibilityparams;
+        $where = "c.id <> :sitecourse AND {$visibility}";
         $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
         if ($allowed !== null) {
             if (!$allowed) {
@@ -1035,7 +1064,7 @@ class report_service {
      * @return array
      */
     public static function get_cached_course_overview(int $courseid = 0, int $page = 0, int $perpage = 0): array {
-        global $DB;
+        global $DB, $USER;
 
         $params = [
             'periodstart' => 0,
@@ -1043,6 +1072,18 @@ class report_service {
         ];
 
         $where = 's.periodstart = :periodstart AND s.periodend = :periodend';
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'cachehid');
+        $where .= " AND {$visibility}";
+        $params += $visibilityparams;
+        $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
+        if ($allowed !== null) {
+            if (!$allowed) {
+                return [];
+            }
+            [$access, $accessparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'cacheaccess');
+            $where .= " AND c.id {$access}";
+            $params += $accessparams;
+        }
 
         if ($courseid > 0) {
             $where .= ' AND s.courseid = :courseid';
@@ -1054,6 +1095,7 @@ class report_service {
                 s.id,
                 s.courseid,
                 c.fullname,
+                c.visible,
                 s.enrolledstudents,
                 s.assignments,
                 s.submittedassignments,
@@ -1068,7 +1110,7 @@ class report_service {
                 s.lastactivity,
                 s.teachers
               FROM {local_courseinsights_summary} s
-              JOIN {course} c ON c.id = s.courseid AND c.visible = 1
+              JOIN {course} c ON c.id = s.courseid
              WHERE {$where}
              ORDER BY c.fullname ASC
         ";
@@ -1086,10 +1128,22 @@ class report_service {
      * @return int
      */
     private static function get_cached_course_count(int $courseid = 0): int {
-        global $DB;
+        global $DB, $USER;
 
         $params = ['periodstart' => 0, 'periodend' => 0];
         $where  = 's.periodstart = :periodstart AND s.periodend = :periodend';
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'cachehid');
+        $where .= " AND {$visibility}";
+        $params += $visibilityparams;
+        $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
+        if ($allowed !== null) {
+            if (!$allowed) {
+                return 0;
+            }
+            [$access, $accessparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'cacheaccess');
+            $where .= " AND c.id {$access}";
+            $params += $accessparams;
+        }
 
         if ($courseid > 0) {
             $where .= ' AND s.courseid = :courseid';
@@ -1099,7 +1153,7 @@ class report_service {
         return (int) $DB->count_records_sql(
             "SELECT COUNT(*)
                FROM {local_courseinsights_summary} s
-               JOIN {course} c ON c.id = s.courseid AND c.visible = 1
+               JOIN {course} c ON c.id = s.courseid
               WHERE {$where}",
             $params
         );
@@ -1981,6 +2035,7 @@ class report_service {
 
             $cards[] = [
                 'coursename'            => format_string($record->fullname),
+                'ishidden'              => isset($record->visible) && !(bool) $record->visible,
                 'courseid'              => $record->id,
                 'detailurl'             => $detailurl,
                 'isactive'              => $isactive,
@@ -2709,7 +2764,11 @@ class report_service {
 
         $cutoff30 = time() - (30 * DAYSECS);
 
-        $totalcourses = (int) $DB->count_records_select('course', 'id <> :site AND visible = 1', ['site' => SITEID]);
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'kpihid');
+        $totalcourses = (int) $DB->count_records_sql(
+            "SELECT COUNT(*) FROM {course} c WHERE c.id <> :site AND {$visibility}",
+            ['site' => SITEID] + $visibilityparams
+        );
 
         $activesql = self::enrolment_sql('active');
         [$roleinsql, $roleparams] = $DB->get_in_or_equal(self::get_student_role_ids(), SQL_PARAMS_NAMED, 'kpirid');
@@ -2721,12 +2780,12 @@ class report_service {
                        FROM {user_enrolments} ue
                        JOIN {enrol} e ON e.id = ue.enrolid
                        JOIN {user} u ON u.id = ue.userid
-                       JOIN {course} c ON c.id = e.courseid AND c.visible = 1
+                       JOIN {course} c ON c.id = e.courseid
                        JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :contextlevel
                        JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql}
-                      WHERE u.deleted = 0 AND u.suspended = 0 AND e.courseid <> :site
+                      WHERE u.deleted = 0 AND u.suspended = 0 AND e.courseid <> :site AND {$visibility}
                    GROUP BY e.courseid, ue.userid) classified",
-            array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams)
+            array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams, $visibilityparams)
         );
 
         $coursecompletions = (int) $DB->count_records_select(
@@ -2774,6 +2833,7 @@ class report_service {
     public static function get_top_courses_by_enrolment(int $limit = 10, string $enrolmentstatus = 'all'): array {
         global $DB;
 
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'tophid');
         [$roleinsql, $roleparams] = $DB->get_in_or_equal(self::get_student_role_ids(), SQL_PARAMS_NAMED, 'toprole');
         $enrolmentsql = self::enrolment_sql($enrolmentstatus);
         $rows = $DB->get_records_sql(
@@ -2784,10 +2844,10 @@ class report_service {
                JOIN {user} u ON u.id = ue.userid AND u.deleted = 0 AND u.suspended = 0
                JOIN {context} ctx ON ctx.instanceid = c.id AND ctx.contextlevel = :contextlevel
                JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql}
-              WHERE c.id <> :site AND c.visible = 1 AND {$enrolmentsql}
+              WHERE c.id <> :site AND {$visibility} AND {$enrolmentsql}
               GROUP BY c.id, c.fullname
               ORDER BY COUNT(DISTINCT ue.userid) DESC",
-            array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams),
+            array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams, $visibilityparams),
             0,
             $limit
         );
@@ -3045,6 +3105,7 @@ class report_service {
     public static function get_top_courses_by_completion(int $limit = 10): array {
         global $DB;
 
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'completionhid');
         $rows = $DB->get_records_sql(
             "SELECT c.id, c.fullname,
                     COUNT(DISTINCT ue.userid) AS enrolled,
@@ -3058,11 +3119,11 @@ class report_service {
                      FROM {course_completions}
                     WHERE timecompleted IS NOT NULL AND timecompleted > 0
                ) cc ON cc.courseid = c.id AND cc.userid = ue.userid
-              WHERE c.id <> :site AND c.visible = 1
+              WHERE c.id <> :site AND {$visibility}
               GROUP BY c.id, c.fullname
              HAVING COUNT(DISTINCT ue.userid) > 0
               ORDER BY COUNT(DISTINCT cc.userid) * 100 / COUNT(DISTINCT ue.userid) DESC",
-            ['site' => SITEID],
+            ['site' => SITEID] + $visibilityparams,
             0,
             $limit
         );
