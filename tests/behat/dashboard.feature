@@ -2,7 +2,9 @@
 Feature: Course Insights dashboard access and content
 
   Background:
-    Given the following "users" exist:
+    Given the following config values are set as admin:
+      | license_token | {"expires_at":4102444800} | local_courseinsights |
+    And the following "users" exist:
       | username | firstname | lastname | email          |
       | student1 | Student   | One      | s1@example.com |
     And the following "courses" exist:
