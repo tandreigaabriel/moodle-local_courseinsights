@@ -48,3 +48,10 @@ Feature: Course Insights dashboard access and content
     Then I should see "Completed in period"
     When I follow "Detailed Report"
     Then I should see "Inactive"
+
+  Scenario: Inactive-only course report hides active students
+    Given student "student1" recently accessed course "Web1to1"
+    And I log in as "admin"
+    When I open the inactive report for course "Web1to1"
+    Then I should see "Showing only students inactive"
+    And I should not see "Student One"

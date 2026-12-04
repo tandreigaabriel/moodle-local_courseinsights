@@ -77,6 +77,56 @@ final class report_service_test extends \advanced_testcase {
         set_config('inactivitydays', '', 'local_courseinsights');
         $rows = array_column(report_service::get_student_activity_table($course->id), null, 'userid');
         $this->assertFalse($rows[$users[1]->id]['inactive']);
+        $inactive = array_column(report_service::get_student_activity_table($course->id, 0, true), null, 'userid');
+        $this->assertArrayNotHasKey($users[0]->id, $inactive);
+        $this->assertArrayNotHasKey($users[1]->id, $inactive);
+        $this->assertArrayHasKey($users[2]->id, $inactive);
+        set_config('inactivitydays', '7', 'local_courseinsights');
+        $inactive = array_column(report_service::get_student_activity_table($course->id, 0, true), null, 'userid');
+        $this->assertArrayHasKey($users[1]->id, $inactive);
+        $url = report_service::get_export_url(['startdate' => '2026-01-01', 'cohortid' => 7, 'inactiveonly' => 1]);
+        $this->assertStringContainsString('startdate=2026-01-01', $url->out(false));
+        $this->assertStringContainsString('cohortid=7', $url->out(false));
+    }
+
+    /**
+     * Both endpoints of the chosen dates are inclusive.
+     */
+    public function test_period_completion_boundaries(): void {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $start = strtotime('2026-01-01 00:00:00');
+        $end = strtotime('2026-01-02 23:59:59');
+        foreach ([$start, $end, $end + 1] as $timestamp) {
+            $user = $this->getDataGenerator()->create_user();
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+            $DB->insert_record('course_completions', (object)[
+                'course' => $course->id, 'userid' => $user->id, 'timecompleted' => $timestamp,
+            ]);
+        }
+        $rows = report_service::get_course_overview([
+            'courseid' => $course->id, 'startdate' => '2026-01-01', 'enddate' => '2026-01-02',
+        ], 0, 0);
+        $this->assertEquals(2, $rows[$course->id]->completedinperiod);
+    }
+
+    /**
+     * The admin setting keeps an empty value and rejects invalid thresholds.
+     */
+    public function test_inactivity_setting_preserves_empty(): void {
+        $setting = new \local_courseinsights\admin_setting_days(
+            'local_courseinsights/inactivitydays',
+            'Days',
+            '',
+            14,
+            PARAM_RAW_TRIMMED
+        );
+        $this->assertSame('', $setting->write_setting(''));
+        $this->assertSame('', get_config('local_courseinsights', 'inactivitydays'));
+        $this->assertNotSame('', $setting->write_setting('0'));
+        $this->assertNotSame('', $setting->write_setting('1.5'));
+        $this->assertSame('', $setting->write_setting('7'));
+        $this->assertEquals('7', get_config('local_courseinsights', 'inactivitydays'));
     }
 
     /**

@@ -56,4 +56,32 @@ class behat_local_courseinsights extends behat_base {
         $this->getSession()->visit($this->locate_path('/local/courseinsights/course_detail.php?courseid=' .
             $courseid . '&cohortid=' . $cohortid));
     }
+    /**
+     * Mark a student as recently active in a course.
+     *
+     * @Given /^student "([^"\\]*)" recently accessed course "([^"\\]*)"$/
+     * @param string $username Username.
+     * @param string $course Course shortname.
+     */
+    public function student_recently_accessed(string $username, string $course): void {
+        global $DB;
+        $userid = $DB->get_field('user', 'id', ['username' => $username], MUST_EXIST);
+        $courseid = $DB->get_field('course', 'id', ['shortname' => $course], MUST_EXIST);
+        $DB->insert_record('user_lastaccess', (object)[
+            'userid' => $userid, 'courseid' => $courseid, 'timeaccess' => time(),
+        ]);
+    }
+
+    /**
+     * Open the inactive-only course report.
+     *
+     * @When /^I open the inactive report for course "([^"\\]*)"$/
+     * @param string $course Course shortname.
+     */
+    public function open_inactive_report(string $course): void {
+        global $DB;
+        $courseid = $DB->get_field('course', 'id', ['shortname' => $course], MUST_EXIST);
+        $this->getSession()->visit($this->locate_path('/local/courseinsights/course_detail.php?courseid=' .
+            $courseid . '&inactiveonly=1'));
+    }
 }

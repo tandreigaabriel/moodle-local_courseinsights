@@ -104,13 +104,14 @@ $timeline = $usesnapshot
 
 $hasstudentaccess = has_capability('local/courseinsights:manage', $context);
 $studenttable     = $hasstudentaccess
-    ? \local_courseinsights\report_service::get_student_activity_table($courseid, $filters['cohortid'])
+    ? \local_courseinsights\report_service::get_student_activity_table(
+        $courseid,
+        $filters['cohortid'],
+        (bool) $filters['inactiveonly']
+    )
     : [];
 $days = (int) get_config('local_courseinsights', 'inactivitydays');
 $days = $days > 0 ? $days : 14;
-if ($filters['inactiveonly']) {
-    $studenttable = array_values(array_filter($studenttable, static fn($student) => $student['inactive']));
-}
 foreach ($studenttable as &$student) {
     $student['inactivelabel'] = $student['inactive'] ? get_string('inactivitybadge', 'local_courseinsights', $days) : '';
     $student['reporturl'] = (new moodle_url(
@@ -136,18 +137,7 @@ $brandlogourl = (string) get_config('local_courseinsights', 'brandlogourl');
 $brandname    = (string) get_config('local_courseinsights', 'brandname');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
-$exporturl = \local_courseinsights\report_service::get_export_url([
-    'cohortid'      => $filters['cohortid'],
-    'courseid'      => $courseid,
-    'categoryid'    => 0,
-    'startdate'     => '',
-    'enddate'       => '',
-    'activitytype'  => 'all',
-    'studentstatus' => 'active',
-    'usecache'      => 0,
-    'sortby'        => 'course',
-    'sortdir'       => 'asc',
-]);
+$exporturl = \local_courseinsights\report_service::get_export_url(array_merge($filters, ['courseid' => $courseid]));
 
 $templatecontext = [
     'coursename'              => format_string($record->fullname),
@@ -166,7 +156,10 @@ $templatecontext = [
     'completedinperiod'       => (int) $record->completedinperiod,
     'label_completedinperiod' => get_string('completedinperiod', 'local_courseinsights'),
     'label_inactive' => get_string('inactive', 'local_courseinsights'),
-    'inactivefilterlabel' => get_string('inactiveonly', 'local_courseinsights'),
+    'inactivefilterlabel' => $filters['inactiveonly']
+        ? get_string('showinginactiveonly', 'local_courseinsights', $days)
+        : get_string('inactiveonly', 'local_courseinsights'),
+    'inactivefilteractive' => (bool) $filters['inactiveonly'],
     'inactivefilterurl' => (new moodle_url(
         '/local/courseinsights/course_detail.php',
         array_merge($filters, ['courseid' => $courseid, 'inactiveonly' => $filters['inactiveonly'] ? 0 : 1])
@@ -183,8 +176,8 @@ $templatecontext = [
     // Labels.
     'label_completionrate'    => get_string('completionrate', 'local_courseinsights'),
     'label_enrolled'          => get_string('enrolledstudents', 'local_courseinsights'),
-    'label_submissions'       => get_string('submittedassignments', 'local_courseinsights'),
-    'label_quizattempts'      => get_string('quizattempts', 'local_courseinsights'),
+    'label_submissions'       => get_string('detail_submissions_alltime', 'local_courseinsights'),
+    'label_quizattempts'      => get_string('detail_quizattempts_alltime', 'local_courseinsights'),
     'label_contentbreakdown'  => get_string('contentbreakdown', 'local_courseinsights'),
     'label_totalassignments'  => get_string('totalassignments', 'local_courseinsights'),
     'label_totalquizzes'      => get_string('totalquizzes', 'local_courseinsights'),

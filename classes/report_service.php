@@ -75,6 +75,7 @@ class report_service {
         'kpi_enrolments_active' => 'kpi_enrolments_active',
         'kpi_enrolments_inactive' => 'kpi_enrolments_inactive',
         'completionrate'       => 'completionrate',
+        'completedinperiod'    => 'completedinperiod',
         'teachers'             => 'c.fullname',
         'assignments'          => 'assignments',
         'submittedassignments' => 'submittedassignments',
@@ -1767,6 +1768,7 @@ class report_service {
      */
     public static function get_export_url(array $filters): \moodle_url {
         return new \moodle_url('/local/courseinsights/export.php', [
+            'inactiveonly'  => $filters['inactiveonly'] ?? 0,
             'cohortid'      => $filters['cohortid'] ?? 0,
             'courseid'      => $filters['courseid'] ?? 0,
             'categoryid'    => $filters['categoryid'] ?? 0,
@@ -2334,9 +2336,10 @@ class report_service {
      *
      * @param int $courseid
      * @param int $cohortid Cohort ID, or zero for all users.
+     * @param bool $inactiveonly Return only inactive students.
      * @return array Each element: {fullname, lastaccess, hasnoaccess, visits, forumposts, submissions, quizattempts}
      */
-    public static function get_student_activity_table(int $courseid, int $cohortid = 0): array {
+    public static function get_student_activity_table(int $courseid, int $cohortid = 0, bool $inactiveonly = false): array {
         global $DB;
 
         $roleidsraw = get_config('local_courseinsights', 'studentroleids') ?: '5,11,25';
@@ -2446,6 +2449,9 @@ class report_service {
             ];
         }
 
+        if ($inactiveonly) {
+            $result = array_values(array_filter($result, static fn($student) => $student['inactive']));
+        }
         return $result;
     }
 
