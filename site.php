@@ -75,6 +75,19 @@ if (!$snapshotmissing && (!isset($kpis['kpi_enrolments_active']) || !isset($kpis
     $kpis = array_merge($kpis, \local_courseinsights\report_service::get_site_kpis());
 }
 $enrolmentstatus = optional_param('enrolmentstatus', 'all', PARAM_ALPHA);
+$statuslabels = [
+    'all' => get_string('studentstatus_all', 'local_courseinsights'),
+    'active' => get_string('studentstatus_active', 'local_courseinsights'),
+    'inactive' => get_string('enrolmentstatus_inactive', 'local_courseinsights'),
+];
+if (!isset($statuslabels[$enrolmentstatus])) {
+    $enrolmentstatus = 'all';
+}
+$statusoptions = [];
+foreach ($statuslabels as $value => $label) {
+    $statusoptions[] = ['value' => $value, 'label' => $label, 'selected' => $value === $enrolmentstatus];
+}
+
 $topenrol = \local_courseinsights\report_service::get_top_courses_by_enrolment(10, $enrolmentstatus);
 $topcompl     = $cached['topcompl'];
 $monthlytrend = $cached['monthlytrend'];
@@ -133,7 +146,11 @@ $templatecontext = array_merge($kpis, [
     'label_kpi_activitycompletions' => get_string('kpi_activitycompletions', 'local_courseinsights'),
     'label_kpi_newusers'            => get_string('kpi_newusers', 'local_courseinsights'),
     'label_kpi_activeusers'         => get_string('kpi_activeusers', 'local_courseinsights'),
-    'top10_enrolment_label'         => get_string('top10_enrolment', 'local_courseinsights'),
+    'top10_enrolment_label'         => get_string('top10_enrolment', 'local_courseinsights')
+        . ' — ' . $statuslabels[$enrolmentstatus],
+    'enrolment_status_options'      => $statusoptions,
+    'enrolment_status_label'        => get_string('enrolmentstatus', 'local_courseinsights'),
+    'site_url'                      => (new moodle_url('/local/courseinsights/site.php'))->out(false),
     'top10_completion_label'        => get_string('top10_completion', 'local_courseinsights'),
     'top10_col_course'              => get_string('course', 'local_courseinsights'),
     'top10_col_value'               => get_string('enrolledstudents', 'local_courseinsights'),

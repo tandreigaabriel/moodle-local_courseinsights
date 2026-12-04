@@ -37,6 +37,9 @@
     * kpi_activeusers {number}
     * label_kpi_newusers {string}
     * kpi_newusers {number}
+    * site_url {string} Form action URL.
+    * enrolment_status_label {string} Selector label.
+    * enrolment_status_options {array} Value, label and selection state.
     * top10_enrolment_label {string}
     * top10_completion_label {string}
     * top10_col_course {string}
@@ -79,6 +82,9 @@
         "kpi_activeusers": 200,
         "label_kpi_newusers": "New users (30d)",
         "kpi_newusers": 18,
+        "site_url": "/local/courseinsights/site.php",
+        "enrolment_status_label": "Enrolment status",
+        "enrolment_status_options": [{"value": "all", "label": "All", "selected": true}],
         "top10_enrolment_label": "Top 10 by enrolment",
         "top10_completion_label": "Top 10 by completion",
         "top10_col_course": "Course",
@@ -139,6 +145,15 @@
     <div class="ci-top10-grid">
         <div class="ci-chart-card">
             <h3 class="ci-chart-title">{{top10_enrolment_label}}</h3>
+            <form method="get" action="{{site_url}}">
+                <label for="ci-site-enrolmentstatus">{{enrolment_status_label}}</label>
+                <select id="ci-site-enrolmentstatus" name="enrolmentstatus">
+                    {{#enrolment_status_options}}
+                    <option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>
+                    {{/enrolment_status_options}}
+                </select>
+                <button type="submit">{{#str}} apply, core {{/str}}</button>
+            </form>
             <table class="ci-top10-table">
                 <thead>
                     <tr>

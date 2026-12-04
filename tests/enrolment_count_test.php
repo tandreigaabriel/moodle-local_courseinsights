@@ -57,6 +57,11 @@ final class enrolment_count_test extends \advanced_testcase {
         $DB->insert_record('user_enrolments', (object)[
             'enrolid' => $disabled, 'userid' => $users[6]->id, 'status' => 0,
         ]);
+        $hidden = $generator->create_course(['visible' => 0]);
+        $generator->enrol_user($users[0]->id, $hidden->id, 'student');
+        $kpis = report_service::get_site_kpis();
+        $this->assertSame(2, $kpis['kpi_enrolments_active']);
+        $this->assertSame(4, $kpis['kpi_enrolments_inactive']);
         foreach (['all' => 6, 'active' => 2, 'inactive' => 4] as $status => $expected) {
             $rows = report_service::get_course_overview([
                 'courseid' => $course->id, 'studentstatus' => 'all', 'enrolmentstatus' => $status,

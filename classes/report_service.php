@@ -2631,24 +2631,22 @@ class report_service {
 
         $totalcourses = (int) $DB->count_records_select('course', 'id <> :site AND visible = 1', ['site' => SITEID]);
 
-        $now = time();
+        $activesql = self::enrolment_sql('active');
         [$roleinsql, $roleparams] = $DB->get_in_or_equal(self::get_student_role_ids(), SQL_PARAMS_NAMED, 'kpirid');
         $enrolmentcounts = $DB->get_record_sql(
             "SELECT COALESCE(SUM(classified.isactive), 0) AS active,
                     COALESCE(SUM(1 - classified.isactive), 0) AS inactive
                FROM (SELECT e.courseid, ue.userid,
-                            MAX(CASE WHEN e.status = 0 AND ue.status = 0
-                                AND (ue.timestart = 0 OR ue.timestart <= :startnow)
-                                AND (ue.timeend = 0 OR ue.timeend > :endnow)
-                                THEN 1 ELSE 0 END) AS isactive
+                            MAX(CASE WHEN {$activesql} THEN 1 ELSE 0 END) AS isactive
                        FROM {user_enrolments} ue
                        JOIN {enrol} e ON e.id = ue.enrolid
                        JOIN {user} u ON u.id = ue.userid
+                       JOIN {course} c ON c.id = e.courseid AND c.visible = 1
                        JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :contextlevel
                        JOIN {role_assignments} ra ON ra.contextid = ctx.id AND ra.userid = u.id AND ra.roleid {$roleinsql}
                       WHERE u.deleted = 0 AND u.suspended = 0 AND e.courseid <> :site
                    GROUP BY e.courseid, ue.userid) classified",
-            array_merge(['startnow' => $now, 'endnow' => $now, 'site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams)
+            array_merge(['site' => SITEID, 'contextlevel' => CONTEXT_COURSE], $roleparams)
         );
 
         $coursecompletions = (int) $DB->count_records_select(
