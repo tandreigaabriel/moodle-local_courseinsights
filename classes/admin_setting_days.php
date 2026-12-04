@@ -36,8 +36,11 @@ class admin_setting_days extends \admin_setting_configtext {
      */
     public function write_setting($data) {
         $data = trim((string) $data);
-        if ($data !== '' && (!preg_match('/^[0-9]+$/', $data) || (int) $data < 1)) {
-            return get_string('inactivitydays_invalid', 'local_courseinsights');
+        if ($data !== '') {
+            if (!preg_match('/^[0-9]+$/', $data) || (int) $data < 1 || (int) $data > 3650) {
+                return get_string('inactivitydays_invalid', 'local_courseinsights');
+            }
+            $data = (string) (int) $data;
         }
         return parent::write_setting($data);
     }

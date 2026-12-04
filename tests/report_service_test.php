@@ -36,6 +36,24 @@ final class report_service_test extends \advanced_testcase {
         $this->resetAfterTest();
     }
 
+    /** Hidden course details are available to administrators. */
+    public function test_hidden_course_detail(): void {
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['visible' => 0]);
+        $detail = report_service::get_course_detail($course->id);
+        $this->assertNotNull($detail);
+        $this->assertFalse((bool) $detail->visible);
+    }
+
+    /** An empty cohort has zero period completions. */
+    public function test_empty_cohort_course_detail(): void {
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $cohort = $this->getDataGenerator()->create_cohort();
+        $detail = report_service::get_course_detail($course->id, 'all', $cohort->id);
+        $this->assertSame(0, $detail->completedinperiod);
+    }
+
     /**
      * Site aggregates and snapshots must respect hidden course access.
      */
@@ -185,6 +203,8 @@ final class report_service_test extends \advanced_testcase {
      * The admin setting keeps an empty value and rejects invalid thresholds.
      */
     public function test_inactivity_setting_preserves_empty(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
         $setting = new \local_courseinsights\admin_setting_days(
             'local_courseinsights/inactivitydays',
             'Days',
@@ -196,6 +216,9 @@ final class report_service_test extends \advanced_testcase {
         $this->assertSame('', get_config('local_courseinsights', 'inactivitydays'));
         $this->assertNotSame('', $setting->write_setting('0'));
         $this->assertNotSame('', $setting->write_setting('1.5'));
+        $this->assertNotSame('', $setting->write_setting('99999999999999999999'));
+        $this->assertSame('', $setting->write_setting('00014'));
+        $this->assertEquals('14', get_config('local_courseinsights', 'inactivitydays'));
         $this->assertSame('', $setting->write_setting('7'));
         $this->assertEquals('7', get_config('local_courseinsights', 'inactivitydays'));
     }

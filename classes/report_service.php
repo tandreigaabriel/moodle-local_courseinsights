@@ -2123,10 +2123,13 @@ class report_service {
             $params += $cohortparams;
         }
         $detailenrolmentsql = self::enrolment_sql($enrolmentstatus);
+        [$visibilitysql, $visibilityparams] = self::visibility_sql('c', 'detailhid');
+        $params += $visibilityparams;
         $sql = "
             SELECT
                 c.id,
                 c.fullname,
+                c.visible,
 
                 (
                     SELECT COUNT(DISTINCT ue.userid)
@@ -2208,7 +2211,7 @@ class report_service {
             FROM {course} c
             WHERE c.id = :courseid
               AND c.id <> :sitecourse
-              AND c.visible = 1
+              AND {$visibilitysql}
         ";
 
         $record = $DB->get_record_sql($sql, $params);
@@ -2220,8 +2223,11 @@ class report_service {
             'courseid' => $courseid, 'cohortid' => $cohortid, 'enrolmentstatus' => $enrolmentstatus,
             'startdate' => $startdate, 'enddate' => $enddate,
         ], 0, 0);
+        $fields = ['enrolledstudents', 'completionrate', 'completedinperiod', 'submittedassignments', 'quizattempts'];
+        foreach ($fields as $field) {
+            $record->$field = 0;
+        }
         if (isset($overview[$courseid])) {
-            $fields = ['enrolledstudents', 'completionrate', 'completedinperiod', 'submittedassignments', 'quizattempts'];
             foreach ($fields as $field) {
                 $record->$field = $overview[$courseid]->$field;
             }
