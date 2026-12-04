@@ -28,7 +28,9 @@ require_once(__DIR__ . '/../../config.php');
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:view', $context);
+if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:view', 'nopermissions', '');
+}
 
 $url = new moodle_url('/local/courseinsights/index.php');
 

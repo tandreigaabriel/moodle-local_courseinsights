@@ -31,6 +31,24 @@ namespace local_courseinsights;
  * @covers \local_courseinsights\report_service
  */
 final class access_test extends \advanced_testcase {
+    public function test_teacher_without_system_capability_can_open_dashboard(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $a = $generator->create_course();
+        $b = $generator->create_course();
+        $teacher = $generator->create_user();
+        $student = $generator->create_user();
+        $generator->enrol_user($teacher->id, $a->id, 'editingteacher');
+        $generator->enrol_user($student->id, $a->id, 'student');
+        $this->setUser($teacher);
+        $this->assertEquals([$a->id], report_service::allowed_courseids($teacher->id));
+        $this->assertFalse(has_capability('local/courseinsights:view', \context_system::instance()));
+        $this->assertTrue(has_capability('local/courseinsights:view', \context_course::instance($a->id)));
+        $this->assertFalse(has_capability('local/courseinsights:view', \context_course::instance($b->id)));
+        $this->setUser($student);
+        $this->assertSame([], report_service::allowed_courseids($student->id));
+    }
+
     public function test_course_scope(): void {
         $this->resetAfterTest();
         $generator = $this->getDataGenerator();

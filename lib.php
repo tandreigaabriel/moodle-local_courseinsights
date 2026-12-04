@@ -31,7 +31,9 @@
  * @return void
  */
 function local_courseinsights_extend_navigation(global_navigation $nav): void {
-    if (!is_siteadmin() && has_capability('local/courseinsights:view', \core\context\system::instance())) {
+    global $USER;
+
+    if (!is_siteadmin() && \local_courseinsights\report_service::allowed_courseids($USER->id) !== []) {
         $node = navigation_node::create(
             get_string('pluginname', 'local_courseinsights'),
             new moodle_url('/local/courseinsights/index.php'),
@@ -55,9 +57,16 @@ function local_courseinsights_extend_navigation(global_navigation $nav): void {
  * @return string Rendered dashboard HTML.
  */
 function local_courseinsights_output_fragment_dashboard(array $args): string {
-    global $OUTPUT;
+    global $OUTPUT, $USER;
 
-    require_capability('local/courseinsights:view', \core\context\system::instance());
+    if (\local_courseinsights\report_service::allowed_courseids($USER->id) === []) {
+        throw new required_capability_exception(
+            \core\context\system::instance(),
+            'local/courseinsights:view',
+            'nopermissions',
+            ''
+        );
+    }
     \local_courseinsights\license::require_active();
 
     $filters = [
