@@ -198,6 +198,13 @@ if ($hascompare) {
     $deltaattempts    = $mkdelta($stats['statattempts'], $cmpstats['statattempts']);
 }
 
+$kpitiles = \local_courseinsights\report_service::build_kpi_tiles(
+    $totalcount,
+    $stats,
+    $deltasubmissions,
+    $deltaattempts
+);
+
 $pagination = \local_courseinsights\report_service::get_pagination_context($page, $totalcount);
 
 $brandaccent = (string) get_config('local_courseinsights', 'brandaccentcolor');
@@ -219,11 +226,7 @@ $templatecontext = array_merge([
     'emptystate' => get_string('norecords', 'local_courseinsights'),
     'headers' => $headers,
     'rows' => $rows,
-    'totalcourses' => $totalcount,
-    'label_statcourses' => get_string('stat_courses', 'local_courseinsights'),
-    'label_statenrolled' => get_string('stat_students', 'local_courseinsights'),
-    'label_statsubmissions' => get_string('stat_submissions', 'local_courseinsights'),
-    'label_statattempts' => get_string('stat_attempts', 'local_courseinsights'),
+    'kpis' => $kpitiles,
     'hascompare'       => $hascompare,
     'deltasubmissions' => $deltasubmissions,
     'deltaattempts'    => $deltaattempts,

@@ -271,6 +271,47 @@ class report_service {
     }
 
     /**
+     * Builds the KPI tile rows for the dashboard header, shared by index.php and
+     * the AJAX fragment so both render the same tiles.
+     *
+     * A delta is dropped when the comparison period had no data (hasdelta false):
+     * a change from 0 cannot be expressed as a percentage, so no "No change" claim is made.
+     *
+     * @param int $totalcount Total matching courses (not just the current page).
+     * @param array $stats Output of get_stats().
+     * @param array|null $deltasubmissions Delta for submissions (keys hasdelta, comparetext, pct, isup, isdown, isneutral) or null.
+     * @param array|null $deltaattempts Delta for attempts, same shape, or null.
+     * @return array Tiles with label, value, variant, icon and optional delta.
+     */
+    public static function build_kpi_tiles(
+        int $totalcount,
+        array $stats,
+        ?array $deltasubmissions = null,
+        ?array $deltaattempts = null
+    ): array {
+        $tiles = [
+            ['label' => get_string('stat_courses', 'local_courseinsights'), 'value' => (string) $totalcount,
+                'variant' => 'primary', 'icon' => 'i/course'],
+            ['label' => get_string('stat_students', 'local_courseinsights'), 'value' => (string) $stats['statenrolled'],
+                'icon' => 'i/user'],
+        ];
+        foreach (['submissions' => $deltasubmissions, 'attempts' => $deltaattempts] as $key => $delta) {
+            if (empty($stats['showstat' . $key])) {
+                continue;
+            }
+            if ($delta !== null && empty($delta['hasdelta'])) {
+                $delta = null;
+            }
+            if ($delta !== null) {
+                $delta['text'] = $delta['comparetext'];
+            }
+            $tiles[] = ['label' => get_string('stat_' . $key, 'local_courseinsights'),
+                'value' => (string) $stats['stat' . $key], 'icon' => 'i/grades', 'delta' => $delta];
+        }
+        return $tiles;
+    }
+
+    /**
      * Returns the raw value of a report column from a report record, for
      * display or export formatting by the caller.
      *
@@ -951,6 +992,7 @@ class report_service {
             $record->teachers = !empty($teachers[$courseid])
                 ? implode(', ', array_values($teachers[$courseid]))
                 : null;
+            $record->teachercount = count($teachers[$courseid] ?? []);
         }
 
         return $records;
@@ -2170,6 +2212,16 @@ class report_service {
                     : get_string('inactive', 'local_courseinsights'),
                 'healthgrade'           => $health['healthgrade'],
                 'healthgradeclass'      => $health['healthgradeclass'],
+                'healthlabel'           => get_string('health_' . strtolower($health['healthgrade']), 'local_courseinsights'),
+                'healtharia'            => get_string('card_health_aria', 'local_courseinsights', (object)[
+                    'grade' => $health['healthgrade'],
+                    'label' => get_string('health_' . strtolower($health['healthgrade']), 'local_courseinsights'),
+                ]),
+                'teacherline'           => get_string(
+                    ((int)($record->teachercount ?? 0)) > 1 ? 'card_subtitle_teachers' : 'card_subtitle_teacher',
+                    'local_courseinsights',
+                    (string)($record->teachers ?? '-')
+                ),
                 'healthscoretooltip'    => get_string('healthscore', 'local_courseinsights', $health['healthscore']),
                 'completionrate'        => $completionrate ?? 0,
                 'completionratedisplay' => $completionrate !== null ? $completionrate . '%' : '-',
@@ -2179,35 +2231,29 @@ class report_service {
                     ? get_string('lastactivitylabel', 'local_courseinsights') . ': ' . $lastdisplay
                     : '',
                 'detailedreportlabel'   => get_string('detailedreport', 'local_courseinsights'),
-                'meta' => [
-                    [
-                        'label' => get_string('completedinperiod', 'local_courseinsights'),
-                        'value' => (string)($record->completedinperiod ?? 0),
-                    ],
-                    [
-                        'label' => get_string('enrolledstudents', 'local_courseinsights'),
-                        'value' => (string)($record->enrolledstudents ?? 0),
-                    ],
-                    [
-                        'label' => get_string('kpi_enrolments_active', 'local_courseinsights'),
-                        'value' => (string)($record->kpi_enrolments_active ?? 0),
-                    ],
-                    [
-                        'label' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),
-                        'value' => (string)($record->kpi_enrolments_inactive ?? 0),
-                    ],
-                    [
-                        'label' => get_string('teachers', 'local_courseinsights'),
-                        'value' => (string)($record->teachers ?? '-'),
-                    ],
-                    [
-                        'label' => get_string('assignments', 'local_courseinsights'),
-                        'value' => (string)($record->assignments ?? 0),
-                    ],
-                    [
-                        'label' => get_string('quizattempts', 'local_courseinsights'),
-                        'value' => (string)($record->quizattempts ?? 0),
-                    ],
+                'meta_primary' => [
+                    ['label' => get_string('card_enrolled', 'local_courseinsights'),
+                        'hint' => get_string('scope_alltime', 'local_courseinsights'),
+                        'value' => (string)($record->enrolledstudents ?? 0)],
+                    ['label' => get_string('card_active', 'local_courseinsights'),
+                        'hint' => get_string('scope_alltime', 'local_courseinsights'),
+                        'value' => (string)($record->kpi_enrolments_active ?? 0)],
+                    ['label' => get_string('card_completed', 'local_courseinsights'),
+                        'hint' => get_string('scope_period', 'local_courseinsights'),
+                        'value' => (string)($record->completedinperiod ?? 0)],
+                    ['label' => get_string('card_submissions', 'local_courseinsights'),
+                        'hint' => get_string('scope_period', 'local_courseinsights'),
+                        'value' => (string)($record->submittedassignments ?? 0)],
+                ],
+                'meta_more' => [
+                    ['label' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),
+                        'value' => (string)($record->kpi_enrolments_inactive ?? 0)],
+                    ['label' => get_string('assignments', 'local_courseinsights'),
+                        'value' => (string)($record->assignments ?? 0)],
+                    ['label' => get_string('quizattempts', 'local_courseinsights'),
+                        'value' => (string)($record->quizattempts ?? 0)],
+                    ['label' => get_string('teachers', 'local_courseinsights'),
+                        'value' => (string)($record->teachers ?? '-')],
                 ],
             ];
         }

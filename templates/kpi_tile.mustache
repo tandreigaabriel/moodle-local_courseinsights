@@ -1,0 +1,54 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+    @package    local_courseinsights
+    @copyright  2026 TAG Digital Solutions Ltd <https://tandreig.com>
+    @author     Andrei Toma
+    @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+}}
+{{!
+    Reusable KPI tile.
+
+    @template local_courseinsights/kpi_tile
+
+    Context variables required for this template:
+    * label {string} Accessible label.
+    * value {string} Formatted value.
+    * variant {string} Optional primary, success, warning, danger or neutral.
+    * icon {string} Optional core pix icon name.
+    * hint {string} Optional explanatory text.
+    * delta {object} Optional pct, isup, isdown, isneutral and text.
+    * url {string} Optional destination.
+    * urllabel {string} Optional link label.
+
+    Example context (json):
+    {"label": "Courses", "value": "25", "variant": "primary", "icon": "i/course", "hint": "All time", "delta": {"pct": 5, "isup": true, "text": "vs previous period"}, "url": "/course/", "urllabel": "View"}
+}}
+<div class="ci-kpi{{#variant}} ci-kpi--{{variant}}{{/variant}}" role="group" aria-label="{{label}}">
+    {{#icon}}<span class="ci-kpi__icon" aria-hidden="true">{{#pix}}{{icon}}, core{{/pix}}</span>{{/icon}}
+    <span class="ci-kpi__label">{{label}}</span>
+    <span class="ci-kpi__value">{{value}}</span>
+    {{#hint}}<span class="ci-kpi__hint">{{hint}}</span>{{/hint}}
+    {{#delta}}
+        <span class="ci-kpi__delta">
+            <span>{{text}}</span>
+            {{#isup}}<span class="ci-kpi__delta--up"><span aria-hidden="true">&#9650;</span><span class="ci-sr-only">{{#str}} delta_up, local_courseinsights {{/str}}</span> {{pct}}%</span>{{/isup}}
+            {{#isdown}}<span class="ci-kpi__delta--down"><span aria-hidden="true">&#9660;</span><span class="ci-sr-only">{{#str}} delta_down, local_courseinsights {{/str}}</span> {{pct}}%</span>{{/isdown}}
+            {{#isneutral}}<span aria-hidden="true">&mdash;</span><span class="ci-sr-only">{{#str}} delta_flat, local_courseinsights {{/str}}</span>{{/isneutral}}
+        </span>
+    {{/delta}}
+    {{#url}}<a href="{{url}}">{{urllabel}}</a>{{/url}}
+</div>

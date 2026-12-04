@@ -126,6 +126,8 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
     }
 
     $exporturl = \local_courseinsights\report_service::get_export_url($filters);
+    $exportxlsxurl = \local_courseinsights\report_service::get_export_url($filters);
+    $exportxlsxurl->param('format', 'xlsx');
     $context = \core\context\system::instance();
     $stats = \local_courseinsights\report_service::get_stats($records, $filters['activitytype']);
     $pagination = \local_courseinsights\report_service::get_pagination_context($page, $totalcount);
@@ -137,6 +139,8 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
         ) !== [],
         'exporturl'         => $exporturl->out(false),
         'exportlabel'       => get_string('exportcsv', 'local_courseinsights'),
+        'exportxlsxurl'     => $exportxlsxurl->out(false),
+        'exportxlsxlabel'   => get_string('exportxlsx', 'local_courseinsights'),
         'haschart'          => !empty($records),
         'chart'             => $charthtml,
         'charttruncated'    => $charttruncated,
@@ -145,11 +149,7 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
         'emptystate'        => get_string('norecords', 'local_courseinsights'),
         'headers'           => $headers,
         'rows'              => $rows,
-        'totalcourses'          => $totalcount,
-        'label_statcourses'    => get_string('stat_courses', 'local_courseinsights'),
-        'label_statenrolled'   => get_string('stat_students', 'local_courseinsights'),
-        'label_statsubmissions' => get_string('stat_submissions', 'local_courseinsights'),
-        'label_statattempts'   => get_string('stat_attempts', 'local_courseinsights'),
+        'kpis'                  => \local_courseinsights\report_service::build_kpi_tiles($totalcount, $stats),
         'hascoursecards'       => !empty($records),
         'courseinsightslabel'  => get_string('pluginname', 'local_courseinsights'),
         'completionratelabel'  => get_string('completionrate', 'local_courseinsights'),

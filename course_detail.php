@@ -325,7 +325,8 @@ if (!$print) {
     echo html_writer::end_div();
     echo html_writer::start_div('ci-page-main');
     echo local_courseinsights_render_tabs('dashboard');
-    echo html_writer::tag('button', '&#9776;', [
+    echo html_writer::tag('button', html_writer::tag('span', '&#9776;', ['aria-hidden' => 'true']) .
+        html_writer::tag('span', get_string('filters', 'local_courseinsights')), [
         'class'          => 'ci-sidebar-toggle',
         'id'             => 'ci-sidebar-toggle',
         'aria-label'     => get_string('filters', 'local_courseinsights'),
