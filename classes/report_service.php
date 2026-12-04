@@ -334,6 +334,27 @@ class report_service {
     }
 
     /**
+     * Return courses visible to the user, or null for site-wide access.
+     *
+     * @param int $userid User to check.
+     * @return array|null Course IDs, or null for site-wide access.
+     */
+    public static function allowed_courseids(int $userid): ?array {
+        if (has_capability('local/courseinsights:view', \context_system::instance(), $userid)) {
+            return null;
+        }
+        $cache = \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_courseinsights', 'allowedcourses');
+        $key = (string) $userid;
+        $ids = $cache->get($key);
+        if ($ids === false) {
+            $courses = get_user_capability_course('local/courseinsights:view', $userid);
+            $ids = array_map('intval', array_column($courses ?: [], 'id'));
+            $cache->set($key, $ids);
+        }
+        return $ids;
+    }
+
+    /**
      * Builds the course activity overview report, applying the given filters.
      *
      * @param array $filters Filters as returned by get_filters_from_request().
@@ -342,7 +363,7 @@ class report_service {
      * @return array
      */
     public static function get_course_overview(array $filters, int $page = 0, int $perpage = -1): array {
-        global $DB;
+        global $DB, $USER;
 
         if ($perpage < 0) {
             $perpage = self::get_per_page();
@@ -380,6 +401,16 @@ class report_service {
             $params["ctx{$i}"] = CONTEXT_COURSE;
         }
         $where = 'c.id <> :sitecourse AND c.visible = 1';
+        $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
+        if ($allowed !== null) {
+            if (!$allowed) {
+                self::$lasttotalcount = 0;
+                return [];
+            }
+            [$accesssql, $accessparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'access');
+            $where .= " AND c.id {$accesssql}";
+            $params += $accessparams;
+        }
 
         if ($courseid > 0) {
             $where .= ' AND c.id = :courseid';
@@ -497,6 +528,11 @@ class report_service {
         if ($perpage > 0 && $sortbyraw === 'course') {
             $cpwhere  = 'c.id <> :cp_sitecourse AND c.visible = 1';
             $cpparams = ['cp_sitecourse' => SITEID];
+            if ($allowed !== null) {
+                [$cpaccesssql, $cpaccessparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'cpaccess');
+                $cpwhere .= " AND c.id {$cpaccesssql}";
+                $cpparams += $cpaccessparams;
+            }
 
             if ($courseid > 0) {
                 $cpwhere .= ' AND c.id = :cp_courseid';
@@ -823,13 +859,22 @@ class report_service {
      * @return int
      */
     public static function get_course_count(array $filters): int {
-        global $DB;
+        global $DB, $USER;
 
         $cohortid = (int) ($filters['cohortid'] ?? 0);
         $courseid = (int) ($filters['courseid'] ?? 0);
         $categoryid = (int) ($filters['categoryid'] ?? 0);
         $params = ['sitecourse' => SITEID];
         $where = 'c.id <> :sitecourse AND c.visible = 1';
+        $allowed = empty($USER->id) && CLI_SCRIPT ? null : self::allowed_courseids((int) ($USER->id ?? 0));
+        if ($allowed !== null) {
+            if (!$allowed) {
+                return 0;
+            }
+            [$accesssql, $accessparams] = $DB->get_in_or_equal($allowed, SQL_PARAMS_NAMED, 'access');
+            $where .= " AND c.id {$accesssql}";
+            $params += $accessparams;
+        }
 
         if ($courseid > 0) {
             $where .= ' AND c.id = :courseid';
