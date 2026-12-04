@@ -121,7 +121,21 @@ $brandlogourl = (string) get_config('local_courseinsights', 'brandlogourl');
 $brandname    = (string) get_config('local_courseinsights', 'brandname');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
+$kpitiles = [];
+foreach (
+    ['totalcourses', 'enrolments_active', 'enrolments_inactive', 'coursecompletions',
+        'activitycompletions', 'activeusers', 'newusers'] as $key
+) {
+    $kpitiles[] = [
+        'label' => get_string('kpi_' . $key, 'local_courseinsights'),
+        'value' => (string) $kpis['kpi_' . $key],
+        'variant' => $key === 'totalcourses' ? 'primary' : 'neutral',
+        'icon' => $key === 'totalcourses' ? 'i/course' : 'i/report',
+    ];
+}
+
 $templatecontext = array_merge($kpis, [
+    'kpis' => $kpitiles,
     'sitewide_figures_help' => \local_courseinsights\report_service::allowed_courseids(
         (int) $USER->id,
         'moodle/course:viewhiddencourses'

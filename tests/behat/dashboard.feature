@@ -55,3 +55,10 @@ Feature: Course Insights dashboard access and content
     When I open the inactive report for course "Web1to1"
     Then I should see "Showing only students inactive"
     And I should not see "Student One"
+
+  Scenario: KPI tiles have labels and values
+    Given I log in as "admin"
+    When I visit "/local/courseinsights/index.php"
+    Then ".ci-kpi" "css_element" should exist
+    And I should see "Courses" in the ".ci-kpi-grid" "css_element"
+    And I should see "Students" in the ".ci-kpi-grid" "css_element"

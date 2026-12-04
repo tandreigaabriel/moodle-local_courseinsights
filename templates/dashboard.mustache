@@ -34,16 +34,7 @@
     * charttruncatenote {string} Note explaining the chart truncation.
     * hasrecords {bool} Whether the query returned any rows.
     * emptystate {string} Message shown when there are no rows.
-    * totalcourses {number} Total course count across all pages.
-    * statenrolled {number} Total enrolled students.
-    * statsubmissions {number} Total assignment submissions.
-    * statattempts {number} Total quiz/exam attempts.
-    * showstatsubmissions {bool} Whether to show the submissions stat card.
-    * showstatattempts {bool} Whether to show the attempts stat card.
-    * label_statcourses {string} Label for the courses stat card.
-    * label_statenrolled {string} Label for the students stat card.
-    * label_statsubmissions {string} Label for the submissions stat card.
-    * label_statattempts {string} Label for the attempts stat card.
+    * kpis {array} KPI tiles with label, value, variant, icon and optional delta.
     * hascoursecards {bool} Whether to show course insight cards.
     * courseinsightslabel {string} Section heading above the course cards.
     * completionratelabel {string} Label for the completion rate progress bar.
@@ -71,16 +62,7 @@
         "charttruncatenote": "Chart shows the first 20 courses.",
         "hasrecords": true,
         "emptystate": "No courses found.",
-        "totalcourses": 1,
-        "statenrolled": 101,
-        "statsubmissions": 1,
-        "statattempts": 0,
-        "showstatsubmissions": true,
-        "showstatattempts": true,
-        "label_statcourses": "Courses",
-        "label_statenrolled": "Students",
-        "label_statsubmissions": "Submissions",
-        "label_statattempts": "Attempts",
+        "kpis": [{"label": "Courses (all time)", "value": "25", "variant": "primary", "icon": "i/course"}],
         "hascoursecards": true,
         "courseinsightslabel": "Course Insights",
         "completionratelabel": "Completion rate %",
@@ -122,44 +104,12 @@
     <div class="ci-overview-label">
         <span class="ci-overview-pill">{{#str}} dashboardoverview, local_courseinsights {{/str}}</span>
     </div>
-    <div class="ci-stats-grid">
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_statcourses}}</span>
-            <span class="ci-stat-value ci-stat-value--primary">{{totalcourses}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_statenrolled}}</span>
-            <span class="ci-stat-value ci-stat-value--secondary">{{statenrolled}}</span>
-        </div>
-        {{#showstatsubmissions}}
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_statsubmissions}}</span>
-            <span class="ci-stat-value ci-stat-value--tertiary">{{statsubmissions}}</span>
-            {{#hascompare}}{{#deltasubmissions}}
-            <div class="ci-compare-row">
-                <span class="ci-compare-vs">{{comparetext}}</span>
-                {{#isup}}<span class="ci-delta ci-delta--up">&#x2191;{{pct}}%</span>{{/isup}}
-                {{#isdown}}<span class="ci-delta ci-delta--down">&#x2193;{{pct}}%</span>{{/isdown}}
-                {{#isneutral}}<span class="ci-delta ci-delta--neutral">&mdash;</span>{{/isneutral}}
-            </div>
-            {{/deltasubmissions}}{{/hascompare}}
-        </div>
-        {{/showstatsubmissions}}
-        {{#showstatattempts}}
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_statattempts}}</span>
-            <span class="ci-stat-value">{{statattempts}}</span>
-            {{#hascompare}}{{#deltaattempts}}
-            <div class="ci-compare-row">
-                <span class="ci-compare-vs">{{comparetext}}</span>
-                {{#isup}}<span class="ci-delta ci-delta--up">&#x2191;{{pct}}%</span>{{/isup}}
-                {{#isdown}}<span class="ci-delta ci-delta--down">&#x2193;{{pct}}%</span>{{/isdown}}
-                {{#isneutral}}<span class="ci-delta ci-delta--neutral">&mdash;</span>{{/isneutral}}
-            </div>
-            {{/deltaattempts}}{{/hascompare}}
-        </div>
-        {{/showstatattempts}}
+    <div class="ci-kpi-grid">
+        {{#kpis}}
+            {{> local_courseinsights/kpi_tile }}
+        {{/kpis}}
     </div>
+
     {{/hasrecords}}
 
     {{#haschart}}

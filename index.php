@@ -198,6 +198,22 @@ if ($hascompare) {
     $deltaattempts    = $mkdelta($stats['statattempts'], $cmpstats['statattempts']);
 }
 
+$kpitiles = [
+    ['label' => get_string('stat_courses', 'local_courseinsights'), 'value' => (string) $totalcount,
+        'variant' => 'primary', 'icon' => 'i/course'],
+    ['label' => get_string('stat_students', 'local_courseinsights'), 'value' => (string) $stats['statenrolled'],
+        'icon' => 'i/user'],
+];
+foreach (['submissions' => $deltasubmissions, 'attempts' => $deltaattempts] as $key => $delta) {
+    if (!empty($stats['showstat' . $key])) {
+        if ($delta !== null) {
+            $delta['text'] = $delta['comparetext'];
+        }
+        $kpitiles[] = ['label' => get_string('stat_' . $key, 'local_courseinsights'),
+            'value' => (string) $stats['stat' . $key], 'icon' => 'i/grades', 'delta' => $delta];
+    }
+}
+
 $pagination = \local_courseinsights\report_service::get_pagination_context($page, $totalcount);
 
 $brandaccent = (string) get_config('local_courseinsights', 'brandaccentcolor');
@@ -219,6 +235,7 @@ $templatecontext = array_merge([
     'emptystate' => get_string('norecords', 'local_courseinsights'),
     'headers' => $headers,
     'rows' => $rows,
+    'kpis' => $kpitiles,
     'totalcourses' => $totalcount,
     'label_statcourses' => get_string('stat_courses', 'local_courseinsights'),
     'label_statenrolled' => get_string('stat_students', 'local_courseinsights'),

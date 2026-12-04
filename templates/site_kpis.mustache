@@ -25,18 +25,7 @@
     @template local_courseinsights/site_kpis
 
     Context variables required for this template:
-    * label_kpi_totalcourses {string}
-    * kpi_totalcourses {number}
-    * label_kpi_enrolments_active {string}
-    * kpi_enrolments {number}
-    * label_kpi_coursecompletions {string}
-    * kpi_coursecompletions {number}
-    * label_kpi_activitycompletions {string}
-    * kpi_activitycompletions {number}
-    * label_kpi_activeusers {string}
-    * kpi_activeusers {number}
-    * label_kpi_newusers {string}
-    * kpi_newusers {number}
+    * kpis {array} KPI tiles with label, value, variant, icon and optional delta.
     * site_url {string} Form action URL.
     * enrolment_status_label {string} Selector label.
     * enrolment_status_options {array} Value, label and selection state.
@@ -70,18 +59,7 @@
 
     Example context (json):
     {
-        "label_kpi_totalcourses": "Total courses",
-        "kpi_totalcourses": 25,
-        "label_kpi_enrolments_active": "Total enrolments",
-        "kpi_enrolments": 450,
-        "label_kpi_coursecompletions": "Course completions",
-        "kpi_coursecompletions": 120,
-        "label_kpi_activitycompletions": "Activity completions",
-        "kpi_activitycompletions": 1500,
-        "label_kpi_activeusers": "Active users (30d)",
-        "kpi_activeusers": 200,
-        "label_kpi_newusers": "New users (30d)",
-        "kpi_newusers": 18,
+        "kpis": [{"label": "Courses (all time)", "value": "25", "variant": "primary", "icon": "i/course"}],
         "site_url": "/local/courseinsights/site.php",
         "enrolment_status_label": "Enrolment status",
         "enrolment_status_options": [{"value": "all", "label": "All", "selected": true}],
@@ -113,34 +91,9 @@
 
     <p>{{sitewide_figures_help}}</p>
     <div class="ci-kpi-grid">
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_totalcourses}}</span>
-            <span class="ci-stat-value ci-stat-value--primary">{{kpi_totalcourses}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_enrolments_active}}</span>
-            <span class="ci-stat-value ci-stat-value--secondary">{{kpi_enrolments_active}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_enrolments_inactive}}</span>
-            <span class="ci-stat-value">{{kpi_enrolments_inactive}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_coursecompletions}}</span>
-            <span class="ci-stat-value ci-stat-value--tertiary">{{kpi_coursecompletions}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_activitycompletions}}</span>
-            <span class="ci-stat-value">{{kpi_activitycompletions}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_activeusers}}</span>
-            <span class="ci-stat-value">{{kpi_activeusers}}</span>
-        </div>
-        <div class="ci-stat-card">
-            <span class="ci-stat-label">{{label_kpi_newusers}}</span>
-            <span class="ci-stat-value">{{kpi_newusers}}</span>
-        </div>
+        {{#kpis}}
+            {{> local_courseinsights/kpi_tile }}
+        {{/kpis}}
     </div>
 
     <div class="ci-top10-grid">

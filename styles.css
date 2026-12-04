@@ -77,6 +77,29 @@
     color: var(--ci-on-surface);
 }
 
+/* === Design tokens (E2) === */
+.local-courseinsights-dashboard, .local-courseinsights-site {
+    --ci-space-1: 8px; --ci-space-2: 16px; --ci-space-3: 24px; --ci-space-4: 32px;
+    --ci-radius: 12px; --ci-shadow-1: 0 1px 4px rgba(0, 0, 0, .1); --ci-shadow-2: 0 4px 12px rgba(0, 0, 0, .15);
+    --ci-success: #1b7f3b; --ci-warning: #9a5b00; --ci-danger: #b3261e;
+    --ci-primary: var(--primary, #0f6cbf); --ci-surface: var(--bs-body-bg, #fff);
+    --ci-text-muted: var(--bs-secondary-color, #6a737b); --ci-text: var(--bs-body-color, #212529);
+}
+/* === KPI tiles (E2a) === */
+.ci-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--ci-space-2); margin-bottom: var(--ci-space-3); }
+.ci-kpi { display: flex; flex-direction: column; min-width: 0; min-height: 44px; padding: var(--ci-space-2); background: var(--ci-surface); border: 1px solid var(--ci-surface-high, #ddd); border-radius: var(--ci-radius); box-shadow: var(--ci-shadow-1); }
+.ci-kpi:focus-within { outline: 3px solid var(--ci-primary); outline-offset: 2px; }
+.ci-kpi__label { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--ci-text-muted); }
+.ci-kpi__value { font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; color: var(--ci-text); overflow-wrap: anywhere; }
+.ci-kpi--primary .ci-kpi__value { color: var(--ci-primary); }
+.ci-kpi__hint, .ci-kpi__delta { font-size: .875rem; }
+.ci-kpi__delta--up { color: var(--ci-success); }
+.ci-kpi__delta--down { color: var(--ci-danger); }
+@media (max-width: 375px) { .ci-kpi-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .ci-kpi, .ci-kpi * { transition: none; } }
+
+
+
 .ci-sidebar {
     width: 300px;
     flex-shrink: 0;
@@ -176,6 +199,11 @@
 @media (max-width: 767.98px) {
     .ci-page-layout {
         flex-direction: column;
+        align-items: stretch; /* column layout: main must take the full width, not max-content */
+    }
+    .ci-page-main {
+        width: 100%;
+        max-width: 100%;
     }
     .ci-sidebar {
         width: 100%;
@@ -769,18 +797,6 @@
 }
 
 /* ─── Stat cards ─────────────────────────────────────────────────────── */
-
-.ci-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 1rem;
-}
-
-@media (min-width: 768px) {
-    .ci-stats-grid {
-        grid-template-columns: repeat(4, 1fr);
-    }
-}
 
 .ci-stat-card {
     background: var(--ci-surface);
@@ -1703,36 +1719,6 @@
 }
 .ci-student-table__row--never td { color: var(--ci-on-muted); }
 
-/* ─── Period comparison delta ─────────────────────────────────────────── */
-
-.ci-compare-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-top: 0.45rem;
-    font-size: 0.75rem;
-    background: var(--ci-surface);
-    border: 1px solid var(--ci-surface-high);
-    border-radius: 6px;
-    padding: 0.25rem 0.45rem;
-}
-
-.ci-compare-vs {
-    color: var(--ci-on-muted);
-    font-weight: 500;
-}
-
-.ci-delta {
-    font-weight: 700;
-    font-size: 0.78rem;
-    padding: 0.1rem 0.35rem;
-    border-radius: 4px;
-}
-
-.ci-delta--up   { background: #d1fae5; color: #065f46; }
-.ci-delta--down { background: #fee2e2; color: #991b1b; }
-.ci-delta--neutral { color: var(--ci-on-muted); font-weight: 400; }
-
 /* ─── Detail page sidebar panel ─────────────────────────────────────── */
 
 .ci-detail-sidebar-body {
@@ -1801,12 +1787,6 @@
 
     .ci-course-card__footer { display: none !important; }
 
-    .ci-stats-grid {
-        display: flex !important;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-
     .ci-stat-card {
         flex: 1 1 20%;
         break-inside: avoid;
@@ -1824,6 +1804,7 @@
 
 .ci-page-tabs {
     display: flex;
+    flex-wrap: wrap; /* nine tabs must not force horizontal page scroll on narrow screens */
     gap: 0;
     border-bottom: 2px solid var(--ci-border);
     margin-bottom: 1.5rem;
@@ -1850,15 +1831,6 @@
     color: var(--ci-primary);
     border-bottom-color: var(--ci-primary);
     font-weight: 600;
-}
-
-/* ─── Site KPI grid (6 cards, auto-wrap) ────────────────────────────── */
-
-.ci-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 1rem;
-    margin-bottom: 1.5rem;
 }
 
 /* ─── Top-10 side-by-side panels ────────────────────────────────────── */
