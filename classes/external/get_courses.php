@@ -121,7 +121,8 @@ class get_courses extends external_api {
 
         $filters = [
             'categoryid'    => (int) $params['categoryid'],
-            'cohortid'      => (int) $params['cohortid'],
+            'cohortid'      => \local_courseinsights\report_service::is_cohort_selectable((int)$params['cohortid'])
+                ? (int)$params['cohortid'] : 0,
             'activitytype'  => $params['activitytype'],
             'studentstatus' => $params['studentstatus'],
             'startdate'     => $params['startdate'],

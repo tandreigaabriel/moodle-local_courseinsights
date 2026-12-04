@@ -54,6 +54,9 @@ if (
 $PAGE->requires->js_call_amd('local_courseinsights/filter', 'init', [$context->id]);
 
 $filters = \local_courseinsights\report_service::get_filters_from_request();
+if (optional_param('cohortid', 0, PARAM_INT) !== 0 && $filters['cohortid'] === 0) {
+    \core\notification::info(get_string('cohortfilter_ignored', 'local_courseinsights'));
+}
 $page = max(0, optional_param('page', 0, PARAM_INT));
 
 // Load saved presets for this user.

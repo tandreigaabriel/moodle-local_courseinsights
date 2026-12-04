@@ -53,10 +53,6 @@ $atriskdays = max(1, (int) get_config('local_courseinsights', 'studentinactivity
 $cached = \local_courseinsights\report_service::get_site_overview_snapshot($atriskdays);
 $snapshotmissing = $cached === null;
 
-if ($snapshotmissing) {
-    $cached = \local_courseinsights\report_service::build_site_overview_payload($atriskdays);
-}
-$kpis = $cached['kpis'];
 $enrolmentstatus = optional_param('enrolmentstatus', 'all', PARAM_ALPHA);
 $statuslabels = [
     'all' => get_string('enrolmentstatus_all', 'local_courseinsights'),
@@ -66,6 +62,10 @@ $statuslabels = [
 if (!isset($statuslabels[$enrolmentstatus])) {
     $enrolmentstatus = 'all';
 }
+if ($snapshotmissing) {
+    $cached = \local_courseinsights\report_service::build_site_overview_payload($atriskdays, $enrolmentstatus);
+}
+$kpis = $cached['kpis'];
 $statusoptions = [];
 foreach ($statuslabels as $value => $label) {
     $statusoptions[] = ['value' => $value, 'label' => $label, 'selected' => $value === $enrolmentstatus];
@@ -122,7 +122,11 @@ $brandname    = (string) get_config('local_courseinsights', 'brandname');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
 $templatecontext = array_merge($kpis, [
-    'sitewide_figures_help' => get_string('sitewide_figures_help', 'local_courseinsights'),
+    'sitewide_figures_help' => \local_courseinsights\report_service::allowed_courseids(
+        (int) $USER->id,
+        'moodle/course:viewhiddencourses'
+    ) === null
+        ? get_string('sitewide_figures_help', 'local_courseinsights') : '',
     'label_kpi_totalcourses'        => get_string('kpi_totalcourses', 'local_courseinsights'),
     'label_kpi_enrolments_active'   => get_string('kpi_enrolments_active', 'local_courseinsights'),
     'label_kpi_enrolments_inactive' => get_string('kpi_enrolments_inactive', 'local_courseinsights'),

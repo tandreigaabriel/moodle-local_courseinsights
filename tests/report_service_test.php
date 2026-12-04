@@ -49,6 +49,40 @@ final class report_service_test extends \advanced_testcase {
     }
 
     /**
+     * Request filters use current cohort visibility even when dropdown options are cached.
+     */
+    public function test_request_cohort_visibility(): void {
+        global $DB;
+        $this->setAdminUser();
+        $visible = $this->getDataGenerator()->create_cohort(['visible' => 1]);
+        $hidden = $this->getDataGenerator()->create_cohort(['visible' => 0]);
+        report_service::get_cohort_options();
+        $new = $this->getDataGenerator()->create_cohort(['visible' => 1]);
+        $DB->set_field('cohort', 'visible', 0, ['id' => $visible->id]);
+        $originalget = $_GET;
+        $originalpost = $_POST;
+        try {
+            $_POST = [];
+            foreach ([$hidden->id => 0, $visible->id => 0, $new->id => $new->id, 99999999 => 0] as $id => $expected) {
+                $_GET['cohortid'] = $id;
+                $this->assertEquals($expected, report_service::get_filters_from_request()['cohortid']);
+            }
+        } finally {
+            $_GET = $originalget;
+            $_POST = $originalpost;
+        }
+    }
+
+    /**
+     * Site status labels are present in the language pack.
+     */
+    public function test_site_enrolment_status_strings(): void {
+        foreach (['all' => 'All', 'active' => 'Active', 'inactive' => 'Inactive'] as $key => $label) {
+            $this->assertSame($label, get_string('enrolmentstatus_' . $key, 'local_courseinsights'));
+        }
+    }
+
+    /**
      * Course capability results are cached until explicitly reset.
      */
     public function test_allowed_courses_request_cache(): void {
@@ -110,16 +144,23 @@ final class report_service_test extends \advanced_testcase {
         } finally {
             ob_end_clean();
         }
-        $DB->insert_record('local_courseinsights_atrisk', (object)[
-            'userid' => $student->id, 'courseid' => $course->id, 'threshold' => 14,
-            'lastaccess' => 0, 'daysinactive' => 20, 'timemodified' => time(),
-        ]);
         $this->setUser($manager);
         $this->assertCount(1, report_service::get_cached_course_overview($course->id));
         course_change_visibility($course->id, false);
         $this->assertCount(0, report_service::get_cached_course_overview($course->id));
+        ob_start();
+        try {
+            report_service::rebuild_site_kpis_cache();
+        } finally {
+            ob_end_clean();
+        }
+        $DB->insert_record('local_courseinsights_atrisk', (object)[
+            'userid' => $student->id, 'courseid' => $course->id, 'threshold' => 14,
+            'lastaccess' => 0, 'daysinactive' => 20, 'timemodified' => time(),
+        ]);
         $snapshot = report_service::get_site_overview_snapshot(14);
-        $this->assertEquals(1, $snapshot['kpis']['kpi_coursecompletions']);
+        $this->assertEquals(0, $snapshot['kpis']['kpi_coursecompletions']);
+        $this->assertEquals(0, report_service::get_site_kpis()['kpi_coursecompletions']);
         $this->assertCount(0, $snapshot['topenrol']['all']);
         $this->assertCount(0, $snapshot['topcompl']);
         $this->assertCount(0, report_service::get_atrisk_students_from_snapshot(14));
@@ -129,13 +170,44 @@ final class report_service_test extends \advanced_testcase {
         report_service::reset_request_caches();
         $this->assertCount(1, report_service::get_cached_course_overview($course->id));
         $snapshot = report_service::get_site_overview_snapshot(14);
-        $this->assertEquals(1, $snapshot['kpis']['kpi_coursecompletions']);
+        $this->assertEquals(0, $snapshot['kpis']['kpi_coursecompletions']);
         $this->assertCount(1, $snapshot['topenrol']['all']);
         $this->assertCount(1, $snapshot['topcompl']);
         $this->assertCount(1, report_service::get_atrisk_students_from_snapshot(14));
         role_unassign($hiddenrole, $manager->id, \context_course::instance($course->id)->id);
         report_service::reset_request_caches();
         $this->assertCount(0, report_service::get_cached_course_overview($course->id));
+    }
+
+    /**
+     * Snapshot rankings are filtered before the ten-row limit and old payloads are rejected.
+     */
+    public function test_site_snapshot_filters_rankings_and_rejects_old_payload(): void {
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        for ($i = 0; $i < 12; $i++) {
+            $course = $generator->create_course(['visible' => $i < 2 ? 0 : 1]);
+            $student = $generator->create_user();
+            $generator->enrol_user($student->id, $course->id, 'student');
+        }
+        ob_start();
+        try {
+            report_service::rebuild_site_kpis_cache();
+        } finally {
+            ob_end_clean();
+        }
+        $reader = $generator->create_user();
+        $role = create_role('Site reader', 'snapshot_reader', '');
+        assign_capability('local/courseinsights:view', CAP_ALLOW, $role, \context_system::instance());
+        role_assign($role, $reader->id, \context_system::instance());
+        $this->setUser($reader);
+        $snapshot = report_service::get_site_overview_snapshot(14);
+        $this->assertCount(10, $snapshot['topenrol']['all']);
+        $this->assertSame(10, $snapshot['topenrol']['all'][9]['rank']);
+        $cache = \cache::make('local_courseinsights', 'site_kpis');
+        $cache->set('site_overview_14', ['topenrol' => []]);
+        $this->assertNull(report_service::get_site_overview_snapshot(14));
+        $this->assertFalse($cache->get('site_overview_14'));
     }
 
     /**
@@ -418,7 +490,7 @@ final class report_service_test extends \advanced_testcase {
      * Non-empty activity metrics distinguish cohort members from other students.
      */
     public function test_cohort_nonempty_activity_metrics(): void {
-        global $CFG, $DB;
+        global $CFG, $DB, $USER;
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         require_once($CFG->dirroot . '/mod/assign/locallib.php');
         require_once($CFG->libdir . '/gradelib.php');
@@ -477,6 +549,9 @@ final class report_service_test extends \advanced_testcase {
             );
             $DB->set_field('logstore_standard_log', 'timecreated', $eventtime - 1, ['id' => $lastlog]);
         }
+        // Exclude administrator activity generated during fixture setup.
+        get_log_manager()->dispose();
+        $DB->delete_records('logstore_standard_log', ['courseid' => $course->id, 'userid' => $USER->id]);
         $DB->insert_record('local_courseinsights_log_rollup', (object)[
             'courseid' => $course->id, 'logdate' => (int) floor($eventtime / DAYSECS), 'event_count' => 4,
         ]);

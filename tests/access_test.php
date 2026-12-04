@@ -31,6 +31,32 @@ namespace local_courseinsights;
  * @covers \local_courseinsights\report_service
  */
 final class access_test extends \advanced_testcase {
+    /**
+     * External course filtering ignores hidden cohorts and accepts visible cohorts.
+     */
+    public function test_external_cohort_visibility(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config(
+            'license_token',
+            json_encode(['key' => 'TEST', 'local' => true, 'expires_at' => time() + 86400]),
+            'local_courseinsights'
+        );
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $cohort = $generator->create_cohort(['visible' => 1]);
+        $hidden = $generator->create_cohort(['visible' => 0]);
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        cohort_add_member($cohort->id, $student->id);
+        $all = \local_courseinsights\external\get_courses::execute();
+        $this->assertEquals($all, \local_courseinsights\external\get_courses::execute(0, $hidden->id));
+        $this->assertEquals($all, \local_courseinsights\external\get_courses::execute(0, 99999999));
+        $this->assertNotEmpty(\local_courseinsights\external\get_courses::execute(0, $cohort->id));
+        $empty = $generator->create_cohort(['visible' => 1]);
+        $this->assertSame([], \local_courseinsights\external\get_courses::execute(0, $empty->id));
+    }
+
     public function test_teacher_interventions_scope(): void {
         $this->resetAfterTest();
         $generator = $this->getDataGenerator();

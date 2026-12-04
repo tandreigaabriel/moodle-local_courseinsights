@@ -150,7 +150,8 @@ class report_service {
      * @return bool Whether the cohort is selectable.
      */
     public static function is_cohort_selectable(int $id): bool {
-        return $id > 0 && array_key_exists($id, self::get_cohort_options());
+        global $DB;
+        return $id > 0 && $DB->record_exists('cohort', ['id' => $id, 'visible' => 1]);
     }
 
     /**
@@ -189,8 +190,9 @@ class report_service {
      * @return array
      */
     public static function get_filters_from_request(): array {
+        $cohortid = optional_param('cohortid', 0, PARAM_INT);
         return [
-            'cohortid'      => optional_param('cohortid', 0, PARAM_INT),
+            'cohortid'      => self::is_cohort_selectable($cohortid) ? $cohortid : 0,
             'courseid'      => optional_param('courseid', 0, PARAM_INT),
             'inactiveonly'  => optional_param('inactiveonly', 0, PARAM_BOOL),
             'categoryid'    => optional_param('categoryid', 0, PARAM_INT),
@@ -349,6 +351,8 @@ class report_service {
     /**
      * Return courses visible to the user, or null for site-wide access.
      *
+     * Call reset_request_caches() after changing roles within the same process.
+     *
      * @param int $userid User to check.
      * @param string $capability Capability to check.
      * @return array|null Course IDs, or null for site-wide access.
@@ -380,6 +384,9 @@ class report_service {
     /** @var bool Whether site aggregates are being built for all courses. */
     private static bool $sitewidebuild = false;
 
+    /** @var bool Whether to restrict snapshot aggregates to visible courses. */
+    private static bool $visibleonlybuild = false;
+
     /**
      * Builds the visibility predicate for the current user.
      *
@@ -389,6 +396,9 @@ class report_service {
      */
     private static function visibility_sql(string $alias, string $prefix): array {
         global $DB, $USER;
+        if (self::$visibleonlybuild) {
+            return ["{$alias}.visible = 1", []];
+        }
         if (self::$sitewidebuild) {
             return ['1 = 1', []];
         }
@@ -1446,18 +1456,19 @@ class report_service {
      * Builds the site overview payload.
      *
      * @param int $atriskdays Inactivity threshold used by the at-risk list.
+     * @param string|null $status Selected status for live fallback, or null for a snapshot.
      * @return array Site overview payload.
      */
-    public static function build_site_overview_payload(int $atriskdays): array {
+    public static function build_site_overview_payload(int $atriskdays, ?string $status = null): array {
         $months = max(3, min(12, (int) get_config('local_courseinsights', 'monthlytrendmonths') ?: 6));
         return [
             'kpis'         => self::get_site_kpis(),
-            'topenrol'     => [
-                'all' => self::get_top_courses_by_enrolment(10, 'all'),
-                'active' => self::get_top_courses_by_enrolment(10, 'active'),
-                'inactive' => self::get_top_courses_by_enrolment(10, 'inactive'),
-            ],
-            'topcompl'     => self::get_top_courses_by_completion(10),
+            'topenrol'     => $status === null ? [
+                'all' => self::get_top_courses_by_enrolment(50, 'all'),
+                'active' => self::get_top_courses_by_enrolment(50, 'active'),
+                'inactive' => self::get_top_courses_by_enrolment(50, 'inactive'),
+            ] : [$status => self::get_top_courses_by_enrolment(10, $status)],
+            'topcompl'     => self::get_top_courses_by_completion($status === null ? 50 : 10),
             'monthlytrend' => self::get_monthly_active_users($months),
             'generated'    => time(),
         ];
@@ -1488,7 +1499,11 @@ class report_service {
 
         $cached = $cache->get($snapshotkey);
         if (is_array($cached)) {
-            return self::filter_site_snapshot($cached);
+            $filtered = self::filter_site_snapshot($cached);
+            if ($filtered === null) {
+                $cache->delete($snapshotkey);
+            }
+            return $filtered;
         }
 
         $record = $DB->get_record(
@@ -1506,8 +1521,13 @@ class report_service {
             return null;
         }
 
-        $cache->set($snapshotkey, $payload);
-        return self::filter_site_snapshot($payload);
+        $filtered = self::filter_site_snapshot($payload);
+        if ($filtered !== null) {
+            $cache->set($snapshotkey, $payload);
+        } else {
+            $cache->delete($snapshotkey);
+        }
+        return $filtered;
     }
 
     /**
@@ -1517,18 +1537,53 @@ class report_service {
      * @return array|null Filtered payload, or null for an obsolete snapshot.
      */
     private static function filter_site_snapshot(array $payload): ?array {
-        global $DB;
+        global $DB, $USER;
         if (
+            !isset(
+                $payload['aggregates']['all']['kpis'],
+                $payload['aggregates']['all']['monthlytrend'],
+                $payload['aggregates']['visibleonly']['kpis'],
+                $payload['aggregates']['visibleonly']['monthlytrend']
+            ) ||
             !isset($payload['topenrol']['all']) || !isset($payload['topenrol']['active']) ||
             !isset($payload['topenrol']['inactive']) || !isset($payload['topcompl'])
         ) {
             return null;
         }
+        $all = self::allowed_courseids((int) $USER->id, 'moodle/course:viewhiddencourses') === null;
+        $payload['kpis'] = $payload['aggregates'][$all ? 'all' : 'visibleonly']['kpis'];
+        $payload['monthlytrend'] = $payload['aggregates'][$all ? 'all' : 'visibleonly']['monthlytrend'];
+        unset($payload['aggregates']);
         [$visibility, $params] = self::visibility_sql('c', 'snapshotvisible');
-        $visibleids = $DB->get_fieldset_sql("SELECT c.id FROM {course} c WHERE {$visibility}", $params);
+        if ($visibility === '1 = 1') {
+            foreach ($payload['topenrol'] as $status => $rows) {
+                $payload['topenrol'][$status] = array_slice($rows, 0, 10);
+            }
+            $payload['topcompl'] = array_slice($payload['topcompl'], 0, 10);
+            return $payload;
+        }
+        $ids = [];
+        foreach (array_merge(array_values($payload['topenrol']), [$payload['topcompl']]) as $rows) {
+            foreach ($rows as $row) {
+                if (isset($row['courseid'])) {
+                    $ids[] = (int) $row['courseid'];
+                }
+            }
+        }
+        $ids = array_unique($ids);
+        if ($ids) {
+            [$in, $inparams] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'snapshotid');
+            $visibleids = $DB->get_fieldset_sql(
+                "SELECT c.id FROM {course} c WHERE c.id {$in} AND {$visibility}",
+                $inparams + $params
+            );
+        } else {
+            $visibleids = [];
+        }
         $visible = array_fill_keys($visibleids, true);
         $filter = static function (array $rows) use ($visible): array {
             $rows = array_values(array_filter($rows, static fn($row) => isset($row['courseid'], $visible[$row['courseid']])));
+            $rows = array_slice($rows, 0, 10);
             foreach ($rows as $index => &$row) {
                 $row['rank'] = $index + 1;
             }
@@ -1558,7 +1613,16 @@ class report_service {
         self::$sitewidebuild = true;
         try {
             $payload = self::build_site_overview_payload($atriskdays);
+            $payload['aggregates']['all'] = ['kpis' => $payload['kpis'], 'monthlytrend' => $payload['monthlytrend']];
+            self::$visibleonlybuild = true;
+            $months = max(3, min(12, (int) get_config('local_courseinsights', 'monthlytrendmonths') ?: 6));
+            $payload['aggregates']['visibleonly'] = [
+                'kpis' => self::get_site_kpis(),
+                'monthlytrend' => self::get_monthly_active_users($months),
+            ];
+            unset($payload['kpis'], $payload['monthlytrend']);
         } finally {
+            self::$visibleonlybuild = false;
             self::$sitewidebuild = false;
         }
         $payloadjson = json_encode($payload);
