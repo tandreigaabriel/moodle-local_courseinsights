@@ -158,3 +158,41 @@ function local_courseinsights_output_fragment_dashboard(array $args): string {
 
     return $OUTPUT->render_from_template('local_courseinsights/dashboard', $templatecontext);
 }
+
+/**
+ * Render navigation tabs available to the current user.
+ *
+ * @param string $active Active tab identifier.
+ * @return string HTML navigation.
+ */
+function local_courseinsights_render_tabs(string $active): string {
+    global $USER;
+    $context = context_system::instance();
+    $tabs = ['dashboard' => ['index.php', 'tab_dashboard']];
+    if (has_capability('local/courseinsights:view', $context)) {
+        $tabs['site'] = ['site.php', 'tab_sitekpis'];
+    }
+    $tabs['userreport'] = ['user_report.php', 'tab_userreport'];
+    if (\local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:createintervention') !== []) {
+        $tabs['interventions'] = ['interventions.php', 'tab_interventions'];
+    }
+    if (has_capability('local/courseinsights:manage', $context)) {
+        $tabs['riskrules'] = ['risk_rules.php', 'tab_riskrules'];
+    }
+    if (has_capability('local/courseinsights:manageinterventions', $context)) {
+        $tabs['interventionreports'] = ['intervention_reports.php', 'tab_interventionreports'];
+    }
+    if (has_capability('local/courseinsights:manage', $context)) {
+        $tabs['taskstatus'] = ['admin_tasks.php', 'tab_taskstatus'];
+        $tabs['msgtemplates'] = ['message_templates.php', 'tab_msgtemplates'];
+        $tabs['help'] = ['help.php', 'tab_setupguide'];
+    }
+    $html = html_writer::start_div('ci-page-tabs');
+    foreach ($tabs as $key => [$file, $label]) {
+        $html .= html_writer::tag('a', get_string($label, 'local_courseinsights'), [
+            'href' => (new moodle_url('/local/courseinsights/' . $file))->out(false),
+            'class' => 'ci-tab' . ($key === $active ? ' ci-tab--active' : ''),
+        ]);
+    }
+    return $html . html_writer::end_div();
+}

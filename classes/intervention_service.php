@@ -135,9 +135,16 @@ class intervention_service {
      * @param int      $page       Zero-based page number.
      * @param int      $perpage    Rows per page.
      * @param int|null $assignedto When set, only cases assigned to or created by this user ID.
+     * @param array|null $courseids Allowed course IDs, or null for all courses.
      * @return array{rows: array, total: int}
      */
-    public static function get_list(string $status = '', int $page = 0, int $perpage = 25, ?int $assignedto = null): array {
+    public static function get_list(
+        string $status = '',
+        int $page = 0,
+        int $perpage = 25,
+        ?int $assignedto = null,
+        ?array $courseids = null
+    ): array {
         global $DB;
 
         $params     = [];
@@ -152,6 +159,15 @@ class intervention_service {
             $conditions[]          = '(ci.assignedto = :assignedto OR (ci.assignedto IS NULL AND ci.createdby = :createdby))';
             $params['assignedto']  = $assignedto;
             $params['createdby']   = $assignedto;
+        }
+
+        if ($courseids === []) {
+            return ['rows' => [], 'total' => 0];
+        }
+        if ($courseids !== null) {
+            [$insql, $inparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'courseid');
+            $conditions[] = "ci.courseid $insql";
+            $params = array_merge($params, $inparams);
         }
 
         $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';

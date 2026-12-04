@@ -31,6 +31,27 @@ namespace local_courseinsights;
  * @covers \local_courseinsights\report_service
  */
 final class access_test extends \advanced_testcase {
+    public function test_teacher_interventions_scope(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $a = $generator->create_course();
+        $b = $generator->create_course();
+        $teacher = $generator->create_user();
+        $student = $generator->create_user();
+        $generator->enrol_user($teacher->id, $a->id, 'editingteacher');
+        $generator->enrol_user($student->id, $a->id, 'student');
+        $first = intervention_service::create($student->id, $a->id, 'A', null, null, $teacher->id);
+        intervention_service::create($student->id, $b->id, 'B', null, null, $teacher->id);
+        $this->setUser($teacher);
+        $this->assertEquals([$a->id], report_service::allowed_courseids($teacher->id, 'local/courseinsights:createintervention'));
+        $list = intervention_service::get_list('', 0, 25, null, [$a->id]);
+        $this->assertSame(1, $list['total']);
+        $this->assertEquals([$first], array_column($list['rows'], 'id'));
+        $this->assertSame(0, intervention_service::get_list('', 0, 25, null, [])['total']);
+        $this->setUser($student);
+        $this->assertSame([], report_service::allowed_courseids($student->id, 'local/courseinsights:createintervention'));
+    }
+
     public function test_teacher_without_system_capability_can_open_dashboard(): void {
         $this->resetAfterTest();
         $generator = $this->getDataGenerator();

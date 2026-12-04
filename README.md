@@ -197,7 +197,7 @@ Example: if the threshold is 14 days and a reminder is sent today, the same stud
 
 ## Capabilities
 
-Capabilities must be granted at site level. Per-course access is not supported.
+The `view`, `export`, `viewrisk` and `createintervention` capabilities apply at course level. Teachers see only courses for which they have the relevant capability. Site Overview requires `view` at system level; management and private-note capabilities remain at system level.
 
 | Capability | Default roles | Description |
 |---|---|---|

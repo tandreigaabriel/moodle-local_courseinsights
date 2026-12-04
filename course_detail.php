@@ -24,6 +24,7 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
@@ -298,6 +299,7 @@ if (!$print) {
     echo html_writer::end_div();
     echo html_writer::end_div();
     echo html_writer::start_div('ci-page-main');
+    echo local_courseinsights_render_tabs('dashboard');
     echo html_writer::tag('button', '&#9776;', [
         'class'          => 'ci-sidebar-toggle',
         'id'             => 'ci-sidebar-toggle',

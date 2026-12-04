@@ -24,11 +24,15 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
 require_login();
-require_capability('local/courseinsights:createintervention', $context);
+$allowed = \local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:createintervention');
+if ($allowed === []) {
+    throw new required_capability_exception($context, 'local/courseinsights:createintervention', 'nopermissions', '');
+}
 
 $licstatus = \local_courseinsights\license::get_status();
 if (
@@ -62,6 +66,7 @@ if ($action === 'create') {
     require_sesskey();
     $userid    = required_param('userid', PARAM_INT);
     $courseid  = required_param('courseid', PARAM_INT);
+    require_capability('local/courseinsights:createintervention', context_course::instance($courseid));
     $riskscore = optional_param('riskscore', null, PARAM_INT);
     $risklevel = optional_param('risklevel', null, PARAM_ALPHA);
 
@@ -90,13 +95,13 @@ if ($action === 'create') {
 }
 
 // Load paginated list.
-$data = \local_courseinsights\intervention_service::get_list($statusfilter, $page, $perpage, $mine ? $USER->id : null);
+$data = \local_courseinsights\intervention_service::get_list($statusfilter, $page, $perpage, $mine ? $USER->id : null, $allowed);
 $rows = $data['rows'];
 $total = $data['total'];
 
 $myopencount  = \local_courseinsights\intervention_service::get_my_open_count($USER->id);
 $canmanage    = has_capability('local/courseinsights:manageinterventions', $context);
-$canviewrisk  = has_capability('local/courseinsights:viewrisk', $context);
+$canviewrisk  = \local_courseinsights\report_service::allowed_courseids($USER->id, 'local/courseinsights:viewrisk') !== [];
 $brandaccent  = (string) get_config('local_courseinsights', 'brandaccentcolor');
 $validaccent  = $brandaccent && preg_match('/^#[0-9a-fA-F]{3,6}$/', $brandaccent);
 
@@ -111,48 +116,7 @@ echo html_writer::start_div('ci-page-layout ci-page-layout--nosidebar');
 echo html_writer::start_div('ci-page-main');
 
 // Tab bar.
-echo html_writer::start_div('ci-page-tabs');
-echo html_writer::tag('a', get_string('tab_dashboard', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/index.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_sitekpis', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/site.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_userreport', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/user_report.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_interventions', 'local_courseinsights'), [
-    'href'  => $url->out(false),
-    'class' => 'ci-tab ci-tab--active',
-]);
-if ($canmanage) {
-    echo html_writer::tag('a', get_string('tab_riskrules', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/risk_rules.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_interventionreports', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/intervention_reports.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-if (has_capability('local/courseinsights:manage', $context)) {
-    echo html_writer::tag('a', get_string('tab_taskstatus', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/admin_tasks.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_msgtemplates', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/message_templates.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_setupguide', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/help.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-echo html_writer::end_div();
+echo local_courseinsights_render_tabs('interventions');
 
 echo html_writer::start_div('local-courseinsights-dashboard');
 echo html_writer::start_div('ci-chart-card ci-chart-card--wide');
@@ -248,7 +212,8 @@ if (empty($rows)) {
         );
         if ($canviewrisk) {
             $riskbadge = '';
-            if (!empty($row->risklevel)) {
+            $canviewcourserisk = has_capability('local/courseinsights:viewrisk', context_course::instance($row->courseid));
+            if (!empty($row->risklevel) && $canviewcourserisk) {
                 $riskbadge = html_writer::span(
                     s($row->risklevel) . ' (' . (int) $row->riskscore . ')',
                     'ci-risk-badge ci-risk-badge--' . s($row->risklevel)

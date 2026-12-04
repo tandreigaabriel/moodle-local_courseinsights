@@ -1942,6 +1942,7 @@ class report_service {
      *
      * @param array $records Records as returned by get_course_overview().
      * @param string $activitytype Active activity type filter.
+     * @param array $filters Filters retained in detail links.
      * @return array
      */
     public static function build_course_cards(array $records, string $activitytype, array $filters = []): array {
@@ -2018,7 +2019,8 @@ class report_service {
     /**
      * Loads full detail data for a single course, used by the course detail page.
      *
-     * @param int $courseid
+     * @param int $courseid Course identifier.
+     * @param string $enrolmentstatus Enrolment status filter.
      * @return \stdClass|null
      */
     public static function get_course_detail(int $courseid, string $enrolmentstatus = 'all'): ?\stdClass {
@@ -2687,7 +2689,8 @@ class report_service {
     /**
      * Returns the top N visible courses ordered by active student enrolment count.
      *
-     * @param int $limit
+     * @param int $limit Maximum number of courses.
+     * @param string $enrolmentstatus Enrolment status filter.
      * @return array
      */
     public static function get_top_courses_by_enrolment(int $limit = 10, string $enrolmentstatus = 'all'): array {

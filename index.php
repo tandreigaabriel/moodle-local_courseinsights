@@ -24,6 +24,7 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 $context = \core\context\system::instance();
 $PAGE->set_context($context);
@@ -285,44 +286,7 @@ echo html_writer::tag(
     ]
 );
 
-echo html_writer::start_div('ci-page-tabs');
-echo html_writer::tag('a', get_string('tab_dashboard', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/index.php'))->out(false),
-    'class' => 'ci-tab ci-tab--active',
-]);
-echo html_writer::tag('a', get_string('tab_sitekpis', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/site.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-echo html_writer::tag('a', get_string('tab_userreport', 'local_courseinsights'), [
-    'href'  => (new moodle_url('/local/courseinsights/user_report.php'))->out(false),
-    'class' => 'ci-tab',
-]);
-if (has_capability('local/courseinsights:createintervention', $context)) {
-    echo html_writer::tag('a', get_string('tab_interventions', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/interventions.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-if (has_capability('local/courseinsights:manage', $context)) {
-    echo html_writer::tag('a', get_string('tab_riskrules', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/risk_rules.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_taskstatus', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/admin_tasks.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_msgtemplates', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/message_templates.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-    echo html_writer::tag('a', get_string('tab_setupguide', 'local_courseinsights'), [
-        'href'  => (new moodle_url('/local/courseinsights/help.php'))->out(false),
-        'class' => 'ci-tab',
-    ]);
-}
-echo html_writer::end_div();
+echo local_courseinsights_render_tabs('dashboard');
 
 echo html_writer::start_div('', ['data-region' => 'local-courseinsights-dashboard']);
 echo $OUTPUT->render_from_template('local_courseinsights/dashboard', $templatecontext);
