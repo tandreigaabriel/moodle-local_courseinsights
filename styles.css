@@ -170,7 +170,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    height: 2.25rem;
+    min-height: 44px;
     padding: 0 0.875rem;
     background: var(--ci-surface);
     border: 1px solid var(--ci-border);
@@ -197,6 +197,7 @@
 }
 
 @media (max-width: 767.98px) {
+    .ci-sidebar:not(.ci-sidebar--closed) + .ci-page-main .ci-sidebar-toggle { display: inline-flex; }
     .ci-page-layout {
         flex-direction: column;
         align-items: stretch; /* column layout: main must take the full width, not max-content */
@@ -838,10 +839,10 @@
 
 .ci-chart-title {
     font-family: var(--ci-font-head);
-    font-size: 1.0625rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 600;
     color: var(--ci-on-surface);
-    margin: 0 0 1rem 0;
+    margin: 0 0 var(--ci-space-2);
 }
 
 .ci-chart-card {
@@ -851,18 +852,21 @@
     box-shadow: var(--ci-shadow);
     padding: 1.5rem;
     max-width: 100%;
-    overflow-x: hidden;
     min-width: 0;
 }
 
 .ci-chart-inner {
-    overflow-x: auto;
+    min-height: 320px;
     max-width: 100%;
 }
 
-.ci-chart-card canvas {
-    max-width: 100% !important;
-    height: auto !important;
+/* Boost core sets .chart-area .chart-image to 48vh x 46vw at >= lg and its SCSS loads after plugin CSS,
+   so the extra ancestor is needed to win at equal cascade order. */
+.ci-chart-inner .chart-area .chart-image { position: relative; margin: 0; width: 100%; height: 320px; }
+.ci-chart-inner canvas { max-width: 100%; height: 100% !important; }
+@media (max-width: 767.98px) {
+    .ci-chart-inner { min-height: 260px; }
+    .ci-chart-inner .chart-area .chart-image { height: 260px; }
 }
 
 .ci-chart-card > div {
@@ -939,10 +943,10 @@
 
 .ci-section-title {
     font-family: var(--ci-font-head);
-    font-size: 1.0625rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 600;
     color: var(--ci-on-surface);
-    margin: 0 0 0.875rem 0;
+    margin: 0 0 var(--ci-space-2);
 }
 
 /* ─── Course insight cards ───────────────────────────────────────────── */
@@ -1969,3 +1973,15 @@
 @media (prefers-color-scheme: dark) {
     .ci-reports-stat-card { background: #1e1e1e; border-color: #3a3a3a; }
 }
+
+@media (min-width: 992px) {
+    .local-courseinsights-site .ci-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.ci-top10-grid .ci-top10-table { table-layout: fixed; width: 100%; }
+.ci-top10-grid .ci-top10-table th:nth-child(2),
+.ci-top10-grid .ci-top10-table td:nth-child(2) { overflow-wrap: anywhere; }
+.ci-top10-grid .ci-top10-rank { width: 2.5rem; }
+.ci-top10-grid .ci-top10-value { width: 8rem; text-align: right; font-variant-numeric: tabular-nums; }
+/* Fixed layout: a nowrap header ("Completion rate (all time) %") would overflow the page and create horizontal
+   scroll; 8rem fits the longest uppercase word so the header wraps at spaces only. */
+.ci-top10-grid .ci-top10-table th.ci-top10-value { white-space: normal; }

@@ -87,7 +87,7 @@
         "atrisk_students": [{"fullname": "Jane Smith", "coursename": "PHP Basics", "courseurl": "/course/view.php?id=2", "lastaccess": "2026-05-01", "daysinactive": 45}]
     }
 }}
-<div class="local-courseinsights-dashboard">
+<div class="local-courseinsights-dashboard local-courseinsights-site">
 
     <p>{{sitewide_figures_help}}</p>
     <div class="ci-kpi-grid">
@@ -126,6 +126,7 @@
                     {{/top_enrolments}}
                 </tbody>
             </table>
+            {{^top_enrolments}}<p class="ci-empty">{{#str}} top10_nodata, local_courseinsights {{/str}}</p>{{/top_enrolments}}
         </div>
         <div class="ci-chart-card">
             <h3 class="ci-chart-title">{{top10_completion_label}}</h3>
@@ -147,6 +148,7 @@
                     {{/top_completions}}
                 </tbody>
             </table>
+            {{^top_completions}}<p class="ci-empty">{{#str}} top10_nodata, local_courseinsights {{/str}}</p>{{/top_completions}}
         </div>
     </div>
 

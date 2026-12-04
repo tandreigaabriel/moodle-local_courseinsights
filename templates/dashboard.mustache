@@ -123,6 +123,14 @@
         {{/charttruncated}}
     </div>
     {{/haschart}}
+    {{^haschart}}
+    {{#hasrecords}}
+    <div class="ci-chart-card ci-chart-card--empty">
+        <h3 class="ci-chart-title">{{#str}} activityoverview, local_courseinsights {{/str}}</h3>
+        <p class="ci-empty">{{#str}} chart_nodata, local_courseinsights {{/str}}</p>
+    </div>
+    {{/hasrecords}}
+    {{/haschart}}
 
     {{#hascoursecards}}
     <div class="ci-cards-section">

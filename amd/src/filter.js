@@ -188,11 +188,11 @@ const initSidebarToggle = () => {
         try { localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0'); } catch (_e) {}
     };
 
-    try {
-        if (localStorage.getItem(SIDEBAR_KEY) === '1') {
-            setSidebar(true);
-        }
-    } catch (_e) {}
+    let saved = null;
+    try { saved = localStorage.getItem(SIDEBAR_KEY); } catch (_e) {}
+    if (saved === '1' || (saved === null && window.matchMedia('(max-width: 767.98px)').matches)) {
+        setSidebar(true);
+    }
 
     toggleBtn.addEventListener('click', () => setSidebar(!sidebar.classList.contains('ci-sidebar--closed')));
     if (closeBtn) {
