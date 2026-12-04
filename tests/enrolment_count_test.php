@@ -27,6 +27,8 @@ namespace local_courseinsights;
 
 /**
  * Tests consistent enrolment counts.
+ *
+ * @covers \local_courseinsights\report_service
  */
 final class enrolment_count_test extends \advanced_testcase {
     public function test_enrolment_status_population(): void {

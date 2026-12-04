@@ -499,8 +499,6 @@ class report_service {
                   JOIN {enrol} e ON e.id = ue.enrolid
                  WHERE e.courseid = c.id
                    AND cm.cohortid = :cohortid
-                   AND e.status = 0
-                   AND ue.status = 0
             )";
             $params['cohortid'] = $cohortid;
         }
@@ -617,7 +615,6 @@ class report_service {
                       JOIN {user_enrolments} ue ON ue.userid = cm.userid
                       JOIN {enrol} e ON e.id = ue.enrolid
                      WHERE e.courseid = c.id AND cm.cohortid = :cp_cohortid
-                       AND e.status = 0 AND ue.status = 0
                 )";
                 $cpparams['cp_cohortid'] = $cohortid;
             }
@@ -971,8 +968,6 @@ class report_service {
                   JOIN {enrol} e ON e.id = ue.enrolid
                  WHERE e.courseid = c.id
                    AND cm.cohortid = :cohortid
-                   AND e.status = 0
-                   AND ue.status = 0
             )";
             $params['cohortid'] = $cohortid;
         }
@@ -2057,6 +2052,10 @@ class report_service {
                 'detailedreportlabel'   => get_string('detailedreport', 'local_courseinsights'),
                 'meta' => [
                     [
+                        'label' => get_string('completedinperiod', 'local_courseinsights'),
+                        'value' => (string)($record->completedinperiod ?? 0),
+                    ],
+                    [
                         'label' => get_string('enrolledstudents', 'local_courseinsights'),
                         'value' => (string)($record->enrolledstudents ?? 0),
                     ],
@@ -2228,7 +2227,12 @@ class report_service {
             'courseid' => $courseid, 'cohortid' => $cohortid, 'enrolmentstatus' => $enrolmentstatus,
             'startdate' => $startdate, 'enddate' => $enddate,
         ], 0, 0);
-        $record->completedinperiod = (int) ($overview[$courseid]->completedinperiod ?? 0);
+        if (isset($overview[$courseid])) {
+            $fields = ['enrolledstudents', 'completionrate', 'completedinperiod', 'submittedassignments', 'quizattempts'];
+            foreach ($fields as $field) {
+                $record->$field = $overview[$courseid]->$field;
+            }
+        }
         $records = self::attach_teacher_names([(int) $record->id => $record]);
         return reset($records) ?: null;
     }
@@ -2890,6 +2894,7 @@ class report_service {
 
         $months = max(1, min(24, $months));
         $cutoff = strtotime("-{$months} months");
+        [$visibility, $visibilityparams] = self::visibility_sql('c', 'monthlyhid');
 
         // GROUP BY calendar month in SQL so the DB returns at most N rows (one per month)
         // instead of streaming one row per (user, day) pair — which can be 100k+ rows on
@@ -2898,13 +2903,14 @@ class report_service {
             "SELECT DATE_FORMAT(FROM_UNIXTIME(timecreated), '%Y-%m') AS yearmonth,
                     COUNT(DISTINCT userid) AS activeusers,
                     COUNT(*) AS events
-               FROM {logstore_standard_log}
-              WHERE courseid != :site
+               FROM {logstore_standard_log} l
+               JOIN {course} c ON c.id = l.courseid
+              WHERE {$visibility} AND l.courseid != :site
                 AND userid > 0
                 AND timecreated > :cutoff
               GROUP BY yearmonth
               ORDER BY yearmonth ASC",
-            ['site' => SITEID, 'cutoff' => $cutoff]
+            ['site' => SITEID, 'cutoff' => $cutoff] + $visibilityparams
         );
 
         $result = [];

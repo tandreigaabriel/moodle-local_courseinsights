@@ -111,6 +111,39 @@ final class report_service_test extends \advanced_testcase {
     }
 
     /**
+     * The same population and period produce matching detail and overview values.
+     */
+    public function test_detail_matches_overview_for_inactive_cohort(): void {
+        global $DB;
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $cohort = $generator->create_cohort();
+        foreach ([true, false] as $member) {
+            $user = $generator->create_user();
+            $generator->enrol_user($user->id, $course->id, 'student');
+            if ($member) {
+                cohort_add_member($cohort->id, $user->id);
+                $DB->set_field('user_enrolments', 'status', 1, ['userid' => $user->id]);
+                $DB->insert_record('course_completions', (object)[
+                    'course' => $course->id, 'userid' => $user->id, 'timecompleted' => time(),
+                ]);
+            }
+        }
+        foreach (['', userdate(time() - DAYSECS, '%Y-%m-%d')] as $start) {
+            $filters = ['courseid' => $course->id, 'cohortid' => $cohort->id,
+                'enrolmentstatus' => 'inactive', 'startdate' => $start];
+            $overview = report_service::get_course_overview($filters, 0, 0)[$course->id];
+            $detail = report_service::get_course_detail($course->id, 'inactive', $cohort->id, $start);
+            $fields = ['enrolledstudents', 'completionrate', 'completedinperiod', 'submittedassignments', 'quizattempts'];
+            foreach ($fields as $field) {
+                $this->assertEquals($overview->$field, $detail->$field, $field);
+            }
+            $this->assertEquals(1, $detail->enrolledstudents);
+        }
+    }
+
+    /**
      * The admin setting keeps an empty value and rejects invalid thresholds.
      */
     public function test_inactivity_setting_preserves_empty(): void {
