@@ -900,7 +900,7 @@
 }
 .ci-status-badge--completed   { background: #d4edda; color: #155724; }
 .ci-status-badge--inprogress  { background: #fff3cd; color: #856404; }
-.ci-status-badge--notstarted  { background: #f2f2f2; color: #6c757d; }
+.ci-status-badge--notstarted  { background: #f2f2f2; color: #595959; }
 
 /* User report form */
 .ci-userreport-form { margin-bottom: 0; }
@@ -1289,7 +1289,7 @@
 
 .ci-grade-dist__count {
     font-size: 0.65rem;
-    color: var(--ci-muted, #888);
+    color: #595959;
     margin-bottom: 2px;
     min-height: 1em;
 }
@@ -1310,7 +1310,7 @@
 
 .ci-grade-dist__label {
     font-size: 0.6rem;
-    color: var(--ci-muted, #888);
+    color: #595959;
     margin-top: 4px;
     text-align: center;
     white-space: nowrap;
@@ -1829,7 +1829,7 @@
     font-size: 0.85rem;
     font-weight: 500;
     text-decoration: none;
-    color: var(--ci-muted, #6c757d);
+    color: #595959;
     border: 1px solid var(--ci-border, #dee2e6);
     background: transparent;
     transition: background 0.15s, color 0.15s;
@@ -1857,7 +1857,7 @@
 
 /* Engagement comparison table */
 .ci-engagement-table { margin-top: 0.5rem; }
-.ci-muted-text { font-size: 0.875rem; color: var(--ci-muted, #6c757d); margin-bottom: 0.75rem; }
+.ci-muted-text { font-size: 0.875rem; color: #595959; margin-bottom: 0.75rem; }
 
 /* Trend badges (engagement comparison) */
 .ci-trend-badge { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 0.35rem; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }

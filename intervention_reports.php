@@ -93,6 +93,7 @@ echo html_writer::start_tag('form', [
 ]);
 echo html_writer::start_tag('select', [
     'name'     => 'days',
+    'aria-label' => get_string('scope_period', 'local_courseinsights'),
     'class'    => 'ci-filter-select',
     'onchange' => 'this.form.submit()',
 ]);

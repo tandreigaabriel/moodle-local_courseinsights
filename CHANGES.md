@@ -24,6 +24,8 @@
 - Course detail of a hidden course, snapshot recomputed per request, KPI leak for users without `viewhiddencourses`, empty-cohort notice, cohort heatmap full-log scan.
 - Teacher / Teachers label follows the number of teachers, not a comma in a name.
 
+- Accessibility (axe, 05.12): grade distribution counts/labels, the "not started" badge, sub-tabs and muted text use #595959 (≥ 6.2:1 on their backgrounds); the status filter (interventions), the period filter (intervention reports) and the threshold / weight / enabled controls on Risk rules have accessible names. axe: 0 issues on all 9 plugin pages.
+
 ### Tests
 - PHPUnit 72 tests / 282 assertions (1.0.2: 49 / 111); Behat 11 scenarios / 106 steps; phpcs moodle-extra 0 errors; moodlecheck 0.
 
