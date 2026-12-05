@@ -298,6 +298,18 @@ GNU General Public License v3 or later — see [LICENSE](LICENSE) or [gnu.org/li
 
 ## Changelog
 
+### 1.1.0
+- Editing teachers can open the plugin for their own courses: `view`, `export`, `viewrisk`, `createintervention` are now course-level capabilities (Site Overview still needs `view` at system level).
+- One definition of "enrolled students" across all pages and exports; cohort filter applies to every metric, including course detail; "Completed in period" KPI; every KPI label states its scope.
+- New setting `inactivitydays` (empty = 14) with an "Inactive N+ days" column and filter on course detail.
+- Hidden courses shown only to users with `moodle/course:viewhiddencourses`.
+- Site Overview: cached nightly snapshot, enrolment status filter, SQL-batched daily activity.
+- Dashboard redesign: KPI tiles, course cards, mobile layout without horizontal scroll, filters collapsed on phones.
+- Full list in [CHANGES.md](CHANGES.md).
+
+### 1.0.2
+- Copyright holder: TAG Digital Solutions Ltd.
+
 ### 1.0.1
 - Handle clean installation before the standard log table exists.
 - Enforce licence checks for external services and dashboard fragments.

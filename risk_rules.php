@@ -119,17 +119,18 @@ if (empty($rules)) {
         $labelkey = 'risk_rule_' . $rule->ruletype;
         $label    = get_string_manager()->string_exists($labelkey, 'local_courseinsights')
             ? get_string($labelkey, 'local_courseinsights')
-            : s($rule->label);
+            : $rule->label;
 
         $checkedattr = $rule->enabled ? ['checked' => 'checked'] : [];
 
         echo html_writer::start_tag('tr');
-        echo html_writer::tag('td', $label);
+        echo html_writer::tag('td', s($label));
         echo html_writer::tag(
             'td',
             html_writer::empty_tag('input', [
                 'type'  => 'number',
                 'name'  => 'threshold_' . $rule->id,
+                'aria-label' => $label . ' — ' . get_string('risk_rules_threshold', 'local_courseinsights'),
                 'value' => (float) $rule->threshold,
                 'min'   => '0',
                 'step'  => '1',
@@ -142,6 +143,7 @@ if (empty($rules)) {
             html_writer::empty_tag('input', [
                 'type'  => 'number',
                 'name'  => 'weight_' . $rule->id,
+                'aria-label' => $label . ' — ' . get_string('risk_rules_weight', 'local_courseinsights'),
                 'value' => (int) $rule->weight,
                 'min'   => '0',
                 'max'   => '100',
@@ -155,6 +157,7 @@ if (empty($rules)) {
             html_writer::empty_tag('input', array_merge([
                 'type'  => 'checkbox',
                 'name'  => 'enabled_' . $rule->id,
+                'aria-label' => $label . ' — ' . get_string('risk_rules_enabled', 'local_courseinsights'),
                 'value' => '1',
             ], $checkedattr)),
             ['class' => 'ci-top10-value']

@@ -132,7 +132,12 @@ echo html_writer::tag(
 $filterurl = new moodle_url('/local/courseinsights/interventions.php');
 echo html_writer::start_tag('form', ['method' => 'get', 'action' => $filterurl->out(false), 'class' => 'ci-interventions-filter']);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'mine', 'value' => $mine]);
-echo html_writer::start_tag('select', ['name' => 'status', 'class' => 'ci-filter-select', 'onchange' => 'this.form.submit()']);
+echo html_writer::start_tag('select', [
+    'name' => 'status',
+    'class' => 'ci-filter-select',
+    'aria-label' => get_string('intervention_col_status', 'local_courseinsights'),
+    'onchange' => 'this.form.submit()',
+]);
 echo html_writer::tag('option', get_string('intervention_filter_all', 'local_courseinsights'), [
     'value' => '',
     ($statusfilter === '') ? 'selected' : '' => '',
