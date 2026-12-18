@@ -39,8 +39,10 @@ if (!class_exists('admin_setting_courseinsights_licensekey')) {
          * @return string Empty string on success, error string on failure.
          */
         public function write_setting($data) {
+            $waskeyless = trim((string) $this->get_setting()) === '';
             $result = parent::write_setting($data);
-            if ($result === '') {
+            // Saving the page without ever entering a key must not clear an existing activation.
+            if ($result === '' && !($waskeyless && trim((string) $data) === '')) {
                 \local_courseinsights\license::activate($data);
             }
             return $result;

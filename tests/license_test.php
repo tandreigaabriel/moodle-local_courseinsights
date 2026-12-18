@@ -231,4 +231,25 @@ final class license_test extends \advanced_testcase {
         $result = \local_courseinsights\license::renew();
         $this->assertTrue($result, 'renew() should return true immediately when expiry is >7 days away.');
     }
+
+    /**
+     * Saving the settings page with a key that was already empty keeps the activation; removing a key clears it.
+     */
+    public function test_saving_settings_without_a_key_keeps_the_token(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->setAdminUser();
+        $plugin = 'local_courseinsights';
+        $token = json_encode(['expires_at' => time() + DAYSECS]);
+        admin_get_root(true, true);
+
+        set_config('license_key', '', $plugin);
+        set_config('license_token', $token, $plugin);
+        admin_write_settings((object) ['s_' . $plugin . '_license_key' => '']);
+        $this->assertSame($token, get_config($plugin, 'license_token'));
+
+        set_config('license_key', 'OLD-KEY', $plugin);
+        admin_write_settings((object) ['s_' . $plugin . '_license_key' => '']);
+        $this->assertSame('', get_config($plugin, 'license_token'));
+    }
 }

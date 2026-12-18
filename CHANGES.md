@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Saving the plugin settings with an empty licence key no longer clears an existing activation.
+
 ## 1.1.0
 
 ### Access
